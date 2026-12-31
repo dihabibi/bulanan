@@ -357,3 +357,8 @@ begin
 end $$;
 
 commit;
+
+-- Memberi tahu API bahwa ada tabel baru, lalu menampilkan hasilnya. Yang harus muncul: "Bulanan sudah siap".
+notify pgrst, 'reload schema';
+select case when count(*) = 7 then 'Bulanan sudah siap' else 'Belum lengkap, baru ' || count(*) || ' dari 7 tabel' end as hasil
+from pg_tables where schemaname = 'public' and tablename in ('bln_books', 'bln_hidden', 'bln_members', 'bln_rows', 'bln_invites', 'bln_requests', 'bln_request_log');

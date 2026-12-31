@@ -5,10 +5,10 @@ Bulanan memakai proyek Supabase yang sama dengan Trah. Login Google dan email ya
 ## 1. Buat tabelnya
 
 1. Buka berkas [`supabase/bulanan.sql`](../supabase/bulanan.sql) di GitHub, lalu tekan tombol **Copy raw file** (dua kotak bertumpuk, di kanan atas isi berkas).
-2. Buka [SQL Editor Supabase](https://supabase.com/dashboard/project/_/sql/new) dan pilih proyek yang dipakai Trah.
+2. Buka [SQL Editor di proyek Trah](https://supabase.com/dashboard/project/yonaipnuapjsmzfubijd/sql/new). Kotaknya harus kosong.
 3. Tempel, lalu tekan **Run**.
 4. Kalau muncul peringatan bahwa perintahnya mengubah tabel, tekan **Run this query**.
-5. Berhasil kalau tertulis **Success. No rows returned**.
+5. Berhasil kalau di bawahnya muncul tulisan **Bulanan sudah siap**. Kalau yang muncul tulisan merah, berarti tabelnya belum jadi sama sekali.
 
 Semua nama di berkas itu diawali `bln_`, jadi data Trah tidak tersentuh. Berkasnya aman dijalankan ulang.
 
@@ -26,7 +26,7 @@ Semua nama di berkas itu diawali `bln_`, jadi data Trah tidak tersentuh. Berkasn
 
 Jangan ubah **Site URL**. Itu milik Trah.
 
-Kalau langkah ini terlewat, sesudah login Google kamu akan mendarat di Trah, bukan di Bulanan.
+Kalau sesudah login Google kamu mendarat di Trah, berarti alamat ini belum terdaftar.
 
 ## Mencoba
 
