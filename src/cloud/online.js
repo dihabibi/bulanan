@@ -35,7 +35,7 @@ async function nyalakan(semua) {
 // Bisa berubah selagi kita tidak melihat: izin dicabut, peran diganti, amplop ditutup.
 async function cek() {
   let l; try { l = await api.buku(); } catch { return null; } pasang({ buku: l }); const b = ambil().buku; if (!b || !N.sesi || b.uid !== N.sesi.id) return l; const n = l.find(x => x.id === b.id);
-  if (!n) { berhenti(true); await buangIsi(b); await buka(null); bilang({ t: b.peran === 'owner' ? 'Catatan online ini sudah dihapus.' : `Kamu tidak punya akses lagi ke catatan ${b.nama}.` }); if (l.some(x => x.peran === 'owner')) await punyaku(); return l; }
+  if (!n) { berhenti(true); await buka(null); await buangIsi(b); bilang({ t: b.peran === 'owner' ? 'Catatan online ini sudah dihapus.' : `Kamu tidak punya akses lagi ke catatan ${b.nama}.` }); if (l.some(x => x.peran === 'owner')) await punyaku(); return l; }
   if (JSON.stringify(n) !== JSON.stringify(b)) { gantiBuku(n); if (mesin && n.peran !== 'owner') mesin.penuh(); } if (n.peran === 'owner') izin(); return l;
 }
 async function izin() {
@@ -74,7 +74,8 @@ export const net = {
   // Hasilnya false kalau masih ada yang belum terkirim. paksa: tetap keluar.
   async keluar(paksa) {
     if (mesin && !paksa) { const ok = await Promise.race([mesin.tuntas(), new Promise(r => setTimeout(() => r(false), 5000))]); if (!ok) return false; }
-    const l = N.buku || []; berhenti(true); for (const b of l) { await buangIsi(b); AsyncStorage.removeItem('bulanan:antre:' + b.id).catch(() => {}); } if (ambil().buku) await buangIsi(ambil().buku); pasang({ sesi: null, buku: null, tanya: null }); await buka(null); await api.keluar(); return true;
+    const l = [...(N.buku || []), ...(ambil().buku ? [ambil().buku] : [])]; berhenti(true); pasang({ sesi: null, buku: null, tanya: null }); await buka(null); // menyimpan dulu yang terbuka, jadi baru dibuang sesudahnya
+    for (const b of l) { await buangIsi(b); AsyncStorage.removeItem('bulanan:antre:' + b.id).catch(() => {}); } await api.keluar(); return true;
   },
   async hapusAkun() { const b = (N.buku || []).find(x => x.peran === 'owner'); if (b) await api.hapus(b.id); return net.keluar(true); },
   async jawab(r, terima, peran) { await api.jawab(r.id, terima, peran); await izin(); },

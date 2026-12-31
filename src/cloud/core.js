@@ -74,7 +74,11 @@ export function buatApi(client) {
   };
   const rpc = (f, a) => ok(client.rpc(f, a));
   // Sesi habis harus terbaca sebagai "belum masuk", bukan "tidak punya izin", supaya antrean kirim tidak dibuang.
-  const wajib = async () => { const { data } = await client.auth.getSession(); if (!data || !data.session) throw gagal({ status: 401 }); };
+  const wajib = async () => {
+    // Memperbarui sesi tanpa internet bisa menggantung sampai 30 detik, jadi dibatasi
+    const { data, error } = await Promise.race([client.auth.getSession(), new Promise((_, n) => setTimeout(() => n(gagal({ message: 'Failed to fetch' })), 6000))]);
+    if (!data || !data.session) throw gagal(error || { status: 401 }); return data.session.user.id;
+  };
   return {
     // Tanpa internet supabase-js bisa mencoba sampai 30 detik, jadi setelah 3 detik dipakai akun terakhir di perangkat ini.
     sesi: () => new Promise((y, n) => { tanya().then(y, n); setTimeout(() => terakhir().then(u => u && y(u)), 3000); }),
@@ -89,7 +93,7 @@ export function buatApi(client) {
     },
     async keluar() { ingat(null); try { await client.auth.signOut({ scope: 'local' }); } catch {} }, // di perangkat ini saja
     async buku() {
-      const { data } = await client.auth.getSession(), me = data && data.session && data.session.user.id; if (!me) throw gagal({ status: 401 });
+      const me = await wajib();
       const [bs, ms] = await Promise.all([ok(client.from('bln_books').select('id,name,ver')), ok(client.from('bln_members').select('book_id,role').eq('user_id', me))]);
       return bs.map(b => { const m = ms.find(x => x.book_id === b.id); return m && { id: b.id, nama: b.name, ver: b.ver, peran: m.role, uid: me }; }).filter(Boolean).sort((a, b) => (b.peran === 'owner') - (a.peran === 'owner') || (a.nama < b.nama ? -1 : 1));
     },
