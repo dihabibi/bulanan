@@ -36,7 +36,7 @@ export function bilang(e, status) {
   if ((status || (e && e.status) || 0) >= 500) return 'Penyimpanan online sedang tidak bisa dibuka. Coba lagi nanti.';
   return 'Ada yang tidak beres. Coba lagi sebentar lagi.';
 }
-const gagal = (e, status) => Object.assign(new Error(bilang(e, status)), { kind: kindOf(e, status) });
+const gagal = (e, status) => Object.assign(new Error(bilang(e, status)), { kind: kindOf(e, status), kode: String((e && e.code) || status || (e && e.status) || '') });
 const ok = async q => { let r; try { r = await q; } catch (e) { throw gagal(e); } if (r.error) throw gagal(r.error, r.status); return r.data; };
 
 /* ---------- Pulang dari Google ---------- */
@@ -81,7 +81,7 @@ export function buatApi(client) {
   };
   return {
     // Tanpa internet supabase-js bisa mencoba sampai 30 detik, jadi setelah 3 detik dipakai akun terakhir di perangkat ini.
-    sesi: () => new Promise((y, n) => { tanya().then(y, n); setTimeout(() => terakhir().then(u => u && y(u)), 3000); }),
+    sesi: () => new Promise((y, n) => { tanya().then(y, n); setTimeout(() => terakhir().then(u => u && y(u)), 3000); setTimeout(() => terakhir().then(y), 12000); }),
     padaSesi(cb) {
       let last; const { data } = client.auth.onAuthStateChange((ev, s) => { if (!s && ev !== 'SIGNED_OUT') return; const u = ingat(akun(s && s.user)), k = JSON.stringify(u); if (k === last) return; last = k; setTimeout(() => cb(u), 0); });
       return () => data.subscription.unsubscribe();

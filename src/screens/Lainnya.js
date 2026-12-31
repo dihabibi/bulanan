@@ -6,7 +6,7 @@ import { atur, useStore } from '../store';
 import { PALET, useC } from '../theme';
 import { Amplop } from '../ui/amplop';
 import { Dua, Garis, Gulir, Ikon, Judul, Kartu, Kembali, Muncul, Press, Saklar, Seg, Sub, T, Tombol, useApl } from '../ui/kit';
-import { PERAN } from './Bagikan';
+import { BelumSiap, PERAN } from './Bagikan';
 
 const Isi = ({ ikon, t, k, children }) => <View style={{ minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 14 }}><Ikon n={ikon} /><View style={{ flex: 1, minWidth: 0 }}><T w={6} s={17} lh={1.25}>{t}</T><T s={14} k lh={1.3} numberOfLines={2}>{k}</T></View>{children}</View>;
 const Menu = ({ on, ...p }) => <Pressable role="button" accessibilityLabel={`${p.t}. ${p.k}`} onPress={on}><Isi {...p}><Ikon n="kanan" s={18} /></Isi></Pressable>;
@@ -14,7 +14,7 @@ export const STATUS = { sinkron: 'Tersimpan online', mengirim: 'Menyimpan', offl
 export default function Lainnya() {
   const { st, buku, set } = useStore(), N = useNet(), { b, kini, buka, peran } = useApl(), punya = peran === 'semua', tg = daftarTagihan(st, b).filter(t => !t.lunas).length, R = ringkas(st, b, kini), habis = b < bulanDari(kini) || hariKe(kini) === jumlahHari(b);
   const kiri = [punya && ['bagi', 'amplop', `Bagi uang ${namaBulan(b)}`, 'Atur jatah tiap amplop'], ['tagihan', 'kalender', 'Tagihan rutin', tg ? `${tg} belum dibayar` : 'Tidak ada yang menunggu'], punya && ['bagikan', 'orang', 'Bagikan catatan', N.minta.length ? `${N.minta.length} permintaan baru` : N.orang.length ? `${N.orang.length} orang punya akses` : 'Orang lain minta izin dulu'], punya && habis && !R.tutup && R.jatah > 0 && ['tutup', 'simpan', `Tutup ${namaBulan(b)}`, 'Pindahkan sisa ke simpanan']].filter(Boolean);
-  const kanan = [['akun', 'akun', N.sesi ? N.sesi.nama : 'Masuk dengan Google', N.sesi ? (buku ? STATUS[N.status] : 'Sudah masuk') : 'Supaya catatanmu aman dan bisa dibuka di HP lain'], ['warna', 'warna', 'Tampilan', `Warna ${PALET[set.warna].n}`], ['kunci', 'gembok', 'Kunci aplikasi', set.kunci ? 'Menyala, memakai PIN' : 'Mati'], ['cadangan', 'unduh', 'Excel dan cadangan', 'Unduh atau pulihkan catatan']];
+  const kanan = [['akun', 'akun', N.sesi ? N.sesi.nama : 'Masuk dengan Google', N.sesi ? (buku ? STATUS[N.status] : N.galat ? 'Belum tersimpan online' : 'Menyiapkan catatan online') : 'Supaya catatanmu aman dan bisa dibuka di HP lain'], ['warna', 'warna', 'Tampilan', `Warna ${PALET[set.warna].n}`], ['kunci', 'gembok', 'Kunci aplikasi', set.kunci ? 'Menyala, memakai PIN' : 'Mati'], ['cadangan', 'unduh', 'Excel dan cadangan', 'Unduh atau pulihkan catatan']];
   const daftar = l => <Kartu>{l.map(([h, i, t, k], n) => <View key={h}>{n > 0 && <Garis />}<Menu ikon={i} t={t} k={k} on={() => buka(h, h === 'tutup' ? { b } : undefined)} /></View>)}</Kartu>;
   return <Gulir><Judul>Lainnya</Judul><Dua><Muncul>{daftar(kiri)}</Muncul><Muncul i={1}>{daftar(kanan)}</Muncul></Dua></Gulir>;
 }
@@ -36,10 +36,11 @@ export function Cadangan() {
 
 export function Akun() {
   const { buku } = useStore(), N = useNet(), C = useC(), { pesan, tutup } = useApl(), [yakin, setYakin] = useState(''), [sibuk, setSibuk] = useState(false), l = N.buku || (buku ? [buku] : []);
-  if (!N.sesi) return <Gulir maks={640}><Kembali /><Judul>Masuk</Judul><T s={17} k>Catatanmu disimpan online, jadi aman kalau HP hilang, dan bisa dibuka di HP atau laptop lain. Catatan yang sudah ada di perangkat ini ikut terbawa.</T><Tombol t={N.sibuk ? 'Membuka Google' : 'Masuk dengan Google'} off={N.sibuk || N.sesi === undefined} onPress={net.google} /></Gulir>;
+  if (!N.sesi) return <Gulir maks={640}><Kembali /><Judul>Masuk</Judul><T s={17} k>Catatanmu disimpan online, jadi aman kalau HP hilang, dan bisa dibuka di HP atau laptop lain. Catatan yang sudah ada di perangkat ini ikut terbawa.</T><Tombol t={N.sibuk ? 'Membuka Google' : 'Masuk dengan Google'} off={N.sibuk || N.sesi === undefined} onPress={() => net.google('akun')} /></Gulir>;
   const keluar = async paksa => { setSibuk(true); const ok = await net.keluar(paksa); setSibuk(false); if (!ok) return setYakin('keluar'); pesan({ t: 'Kamu sudah keluar' }); tutup(); };
   const pilih = async b => { setSibuk(true); try { if (b.peran === 'owner' || b.id !== (buku || {}).id) await net.bukaBuku(b); tutup(); } finally { setSibuk(false); } };
   return <Gulir maks={640}><Kembali /><View><Judul>{N.sesi.nama}</Judul><T k>{N.sesi.email}</T></View>
+    {!buku && (N.galat || N.tanya) && <BelumSiap />}
     <View style={{ gap: 6 }}><Sub>Catatan yang bisa kamu buka</Sub><Kartu>{l.map((b, i) => <View key={b.id}>{i > 0 && <Garis />}<Pressable role="button" aria-current={buku && b.id === buku.id} disabled={sibuk} onPress={() => pilih(b)} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }}><View style={{ flex: 1 }}><T w={6} s={17} lh={1.25}>{b.peran === 'owner' ? 'Catatanku' : `Catatan ${b.nama}`}</T><T s={14} k lh={1.3}>{b.peran === 'owner' ? (buku && b.id === buku.id ? STATUS[N.status] : 'Punyamu sendiri') : PERAN[b.peran]}</T></View>{buku && b.id === buku.id && <Ikon n="cek" s={22} />}</Pressable></View>)}{!l.some(b => b.peran === 'owner') && <>{l.length > 0 && <Garis />}<Menu ikon="tambah" t="Mulai catatanku sendiri" k="Terpisah dari catatan yang dibagikan ke kamu" on={async () => { net.selesaiTamu(); if (await net.punyaku()) tutup(); }} /></>}</Kartu></View>
     {buku && buku.peran !== 'owner' && <Tombol j="lembut" t={`Berhenti melihat catatan ${buku.nama}`} off={sibuk} onPress={async () => { try { await api.tinggalkan(buku.id); await net.cek(); tutup(); } catch (e) { pesan({ t: e.message }); } }} />}
     {yakin === 'keluar' ? <View style={{ gap: 10 }}><T w={6} c={C.awas}>Masih ada catatan yang belum tersimpan online. Kalau keluar sekarang, catatan itu hilang.</T><View style={{ flexDirection: 'row', gap: 10 }}><Tombol j="lembut" t="Tunggu dulu" outer={{ flex: 1 }} onPress={() => setYakin('')} /><Tombol j="awas" t="Tetap keluar" outer={{ flex: 1 }} onPress={() => keluar(true)} /></View></View> : <Tombol j="lembut" t={sibuk ? 'Sebentar' : 'Keluar'} off={sibuk} onPress={() => keluar(false)} />}

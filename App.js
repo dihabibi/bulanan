@@ -82,6 +82,8 @@ function Utama({ uk, alas }) {
   useEffect(() => { let t0 = 0; const cek = () => setKini(q => { const n = tgl(); if (n !== q) setB(x => (x === bulanDari(q) ? bulanDari(n) : x)); return n; }), j = setInterval(cek, 30000), s = AppState.addEventListener('change', a => { if (a !== 'active') { t0 = t0 || Date.now(); return; } if (t0 && Date.now() - t0 > 60000 && ambil().set.kunci) setKunci(true); t0 = 0; cek(); }); return () => { clearInterval(j); s.remove(); }; }, []);
   useEffect(() => { if (S.rusak) pesan({ t: 'Penyimpanan di perangkat ini penuh. Perubahan terakhir belum tersimpan.' }); }, [S.rusak]);
   useEffect(() => { if (N.tanya) buka('gabung', { n: N.tanya.n }); }, [N.tanya]);
+  // Pulang dari Google: kembali ke halaman tempat tombol login tadi ditekan
+  useEffect(() => { if (!N.pulang || ajak) return; const ke = N.pulang; net.sudahPulang(); if (ke === 'bagikan') buka('bagikan'); else if (ke === 'akun') setTab('lainnya'); }, [N.pulang]);
   // Dari email "ada yang minta akses": langsung ke tempat menjawabnya. Belum masuk: masuk dulu, alamatnya ikut dibawa pulang.
   const izin = useRef(IZIN); useEffect(() => { if (!izin.current || N.sesi === undefined || ajak) return; if (!N.sesi) { if (set.masuk) { izin.current = null; buka('akun'); } return; } if (buku && buku.peran === 'owner') { izin.current = null; buangParam('izin'); buka('bagikan'); } else if (buku && N.buku) { const p = N.buku.find(x => x.peran === 'owner'); if (p) net.bukaBuku(p); } }, [N.sesi, buku, N.buku, ajak, set.masuk]);
   // Bulan yang belum dimulai ditawarkan sekali saja. Kalau sudah masuk, tunggu sinkron dulu: mungkin sudah dimulai di HP lain.

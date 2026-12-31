@@ -3,6 +3,8 @@
 //   N.buku    semua catatan yang boleh dibuka: punya sendiri dan yang dibagikan orang lain
 //   N.status  'sinkron' | 'mengirim' | 'offline' | 'gagal' | ''
 //   N.minta   permintaan izin yang belum dijawab, N.orang yang sudah punya akses, N.sembunyi amplop yang hanya untuk pemilik
+//   N.galat   sudah masuk tapi catatan online-nya belum bisa dibuka: { t, kode }, dicoba lagi sendiri
+//   N.pulang  baru kembali dari Google: nama halaman tempat tombol login tadi ditekan
 //   N.tanya   perangkat ini sudah berisi catatan, padahal akunnya juga: pengguna harus memilih
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -13,7 +15,7 @@ import { buatApi, buatClient } from './core';
 import { createSync } from './sync';
 
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
-let N = { sesi: undefined, buku: null, status: '', minta: [], orang: [], sembunyi: [], tanya: null, sibuk: false, memuat: false, pulang: false }, mesin = null, lepas = null, bilang = () => {}, kenal = new Set(); const dengar = new Set();
+let N = { sesi: undefined, buku: null, status: '', minta: [], orang: [], sembunyi: [], tanya: null, sibuk: false, memuat: false, galat: null, pulang: null }, mesin = null, lepas = null, bilang = () => {}, kenal = new Set(); const dengar = new Set();
 const pasang = o => { N = { ...N, ...o }; dengar.forEach(f => f()); };
 export const useNet = () => useSyncExternalStore(f => (dengar.add(f), () => dengar.delete(f)), () => N, () => N);
 
@@ -33,8 +35,8 @@ async function nyalakan(semua) {
   mesin = m; lepas = padaUbah((a, z) => m.ubah(a, z)); pasang({ memuat: !semua && !Object.keys(ambil().st.env).length }); if (pemilik) izin(); await m.start(semua);
 }
 // Bisa berubah selagi kita tidak melihat: izin dicabut, peran diganti, amplop ditutup.
-async function cek() {
-  let l; try { l = await api.buku(); } catch { return null; } pasang({ buku: l }); const b = ambil().buku; if (!b || !N.sesi || b.uid !== N.sesi.id) return l; const n = l.find(x => x.id === b.id);
+async function cek(lempar) {
+  let l; try { l = await api.buku(); } catch (e) { if (lempar) throw e; return null; } pasang({ buku: l }); const b = ambil().buku; if (!b || !N.sesi || b.uid !== N.sesi.id) return l; const n = l.find(x => x.id === b.id);
   if (!n) { berhenti(true); await buka(null); await buangIsi(b); bilang({ t: b.peran === 'owner' ? 'Catatan online ini sudah dihapus.' : `Kamu tidak punya akses lagi ke catatan ${b.nama}.` }); if (l.some(x => x.peran === 'owner')) await punyaku(); return l; }
   if (JSON.stringify(n) !== JSON.stringify(b)) { gantiBuku(n); if (mesin && n.peran !== 'owner') mesin.penuh(); } if (n.peran === 'owner') izin(); return l;
 }
@@ -48,24 +50,34 @@ async function izin() {
 
 /* ---------- Setelah masuk ---------- */
 async function punyaku() { // buka catatan sendiri, atau buatkan kalau belum ada
-  const u = N.sesi; let l = N.buku || (await cek()); if (!u || !l) return false; const S = ambil(), punya = l.find(x => x.peran === 'owner');
+  const u = N.sesi; if (!u) return false; let l = await cek(true); const S = ambil(), punya = l.find(x => x.peran === 'owner');
   if (punya) { if (!S.buku && !isiKosong(S.st)) { pasang({ tanya: { n: Object.keys(S.st.tx).length } }); return false; } await buka(punya); await nyalakan(); return true; }
   const st = S.buku ? await isiSini() : S.st, id = await api.buat(u.nama.split(' ').slice(0, 3).join(' ')); // semua amplop pribadi tertutup sejak awal, pemilik yang membukanya
   await api.aturSembunyi(id, [MASUK, ...semuaEnv(st).filter(e => e.simpan || e.id === 'pribadi').map(e => e.id)]); l = await api.buku(); pasang({ buku: l }); await buka(l.find(x => x.id === id), st); buangIsi(null); await nyalakan(true); return true;
 }
+// Menyiapkan catatan online sampai berhasil. Dulu kegagalannya diam saja, jadi pengguna yang sudah masuk disuruh masuk lagi.
+let kerja = null, ulang, kali = 0;
+function siapkan() { return (kerja = kerja || (async () => {
+  clearTimeout(ulang); if (!N.sesi || tamu || N.tanya || ambil().buku) return !!ambil().buku; pasang({ galat: null });
+  try { await punyaku(); kali = 0; return !!ambil().buku; } catch (e) {
+    if (e.kind === 'login') { pasang({ sesi: null, galat: null }); return false; } // sesinya memang sudah habis, jadi tombol masuk harus muncul lagi
+    pasang({ galat: { t: e.message, kode: e.kode } }); ulang = setTimeout(siapkan, Math.min(60000, 4000 * 2 ** kali++)); return false;
+  }
+})().finally(() => { kerja = null; })); }
 async function masuk(u) {
-  const dulu = N.sesi; pasang({ sesi: u }); const S = ambil(); if (!u) { if (dulu) { berhenti(); pasang({ buku: null }); } return; }
+  const dulu = N.sesi; pasang({ sesi: u }); const S = ambil(); if (!u) { clearTimeout(ulang); if (dulu) { berhenti(); pasang({ buku: null, galat: null }); } return; }
   if (S.buku && S.buku.uid !== u.id) { berhenti(); await buka(null); } if (dulu && dulu.id === u.id) return; atur({ masuk: true });
-  try { if (ambil().buku) { nyalakan(); await cek(); } else { await cek(); if (!tamu) await punyaku(); } } catch (e) { bilang({ t: e.message }); }
+  if (ambil().buku) { nyalakan(); await cek(); } else if (tamu) await cek(); else { await siapkan(); if (N.galat) bilang({ t: N.galat.t }); }
 }
 export const net = {
   async mulai(f) {
-    bilang = f; const pulang = web && sessionStorage.getItem('bulanan:pulang'); if (pulang) sessionStorage.removeItem('bulanan:pulang'); let u = null; try { u = await api.sesi(); } catch (e) { bilang({ t: e.message }); }
+    bilang = f; let ke = null; if (web) try { const p = JSON.parse(localStorage.getItem('bulanan:pulang')); localStorage.removeItem('bulanan:pulang'); if (p && Date.now() - p.at < 9e5) ke = p.ke; } catch {}
+    let u = null, salah = false; try { u = await api.sesi(); } catch (e) { salah = true; bilang({ t: e.message }); } if (ke && !u && !salah) bilang({ t: 'Login belum selesai. Coba tekan Masuk dengan Google sekali lagi.' });
     if (ambil().buku && !u) nyalakan(); // tetap mengantre walau sesi habis
-    pasang({ pulang: !!pulang }); await masuk(u); api.padaSesi(x => (x || N.sesi) && masuk(x)); AppState.addEventListener('change', a => { if (a === 'active' && N.sesi) { cek(); if (!web && mesin) mesin.sekarang(); } });
+    if (ke && u) pasang({ pulang: ke }); await masuk(u); api.padaSesi(x => (x || N.sesi) && masuk(x)); AppState.addEventListener('change', a => { if (a === 'active' && N.sesi) { if (!ambil().buku) siapkan(); else cek(); if (!web && mesin) mesin.sekarang(); } });
   },
-  async google() { try { sessionStorage.setItem('bulanan:pulang', '1'); } catch {} pasang({ sibuk: true }); try { await api.masuk(); } catch (e) { bilang({ t: e.message }); pasang({ sibuk: false }); } },
-  selesaiTamu() { tamu = false; }, punyaku: () => punyaku().catch(e => (bilang({ t: e.message }), false)), cek, izin,
+  async google(ke) { try { localStorage.setItem('bulanan:pulang', JSON.stringify({ ke: typeof ke === 'string' ? ke : 'beranda', at: Date.now() })); } catch {} pasang({ sibuk: true }); try { await api.masuk(); } catch (e) { bilang({ t: e.message }); pasang({ sibuk: false }); } },
+  selesaiTamu() { tamu = false; }, siapkan, sudahPulang() { pasang({ pulang: null }); }, punyaku: () => punyaku().catch(e => (bilang({ t: e.message }), false)), cek: () => cek(), izin,
   // gabung: catatan di perangkat ini ikut masuk ke akun. Kalau keduanya punya jatah untuk bulan yang sama, yang online yang dipakai.
   async jawabTanya(gabung) {
     const sini = ambil().st, punya = N.buku.find(x => x.peran === 'owner'); pasang({ tanya: null }); await buka(punya); await nyalakan(); if (gabung) ubah(s => Object.fromEntries(KIND.map(k => [k, { ...sini[k], ...s[k] }]))); buangIsi(null);
@@ -74,7 +86,7 @@ export const net = {
   // Hasilnya false kalau masih ada yang belum terkirim. paksa: tetap keluar.
   async keluar(paksa) {
     if (mesin && !paksa) { const ok = await Promise.race([mesin.tuntas(), new Promise(r => setTimeout(() => r(false), 5000))]); if (!ok) return false; }
-    const l = [...(N.buku || []), ...(ambil().buku ? [ambil().buku] : [])]; berhenti(true); pasang({ sesi: null, buku: null, tanya: null }); await buka(null); // menyimpan dulu yang terbuka, jadi baru dibuang sesudahnya
+    const l = [...(N.buku || []), ...(ambil().buku ? [ambil().buku] : [])]; berhenti(true); clearTimeout(ulang); pasang({ sesi: null, buku: null, tanya: null, galat: null }); await buka(null); // menyimpan dulu yang terbuka, jadi baru dibuang sesudahnya
     for (const b of l) { await buangIsi(b); AsyncStorage.removeItem('bulanan:antre:' + b.id).catch(() => {}); } await api.keluar(); return true;
   },
   async hapusAkun() { const b = (N.buku || []).find(x => x.peran === 'owner'); if (b) await api.hapus(b.id); return net.keluar(true); },
