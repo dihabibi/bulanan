@@ -20,9 +20,10 @@ Bisa dipakai tanpa login. Catatannya tinggal di perangkat itu sampai kamu masuk 
 
 ```bash
 npm install
-npm run web      # menyiapkan pembaca nota, lalu membuka aplikasinya
-npm test         # uang, catatan, nota, izin database, dan sinkron
-npm run build    # hasilnya di folder dist
+npm run ocr         # sekali saja: menyiapkan pembaca nota
+npm run web         # membuka aplikasinya
+npm test            # uang, catatan, nota, izin database, dan sinkron
+npm run build:web   # hasilnya di folder dist
 ```
 
 Penyimpanan online perlu disiapkan sekali. Langkahnya ada di [docs/panduan.md](docs/panduan.md).
