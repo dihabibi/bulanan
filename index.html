@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Bulanan</title>
+    <meta name="description" content="Bulanan membagi uang sebulan ke amplop: pokok, anak, pribadi, dan simpanan. Catat lewat tulisan, suara, atau foto nota." />
+    <meta name="theme-color" content="#F0EFE0" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Bulanan" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      body { margin: 0; overflow: hidden; overscroll-behavior: none; background: #f0efe0; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+      #root { display: flex; height: 100vh; height: 100dvh; }
+      #root > * { flex: 1; }
+      :focus-visible { outline: 3px solid #4688bd; outline-offset: 2px; border-radius: 12px; }
+      input:focus-visible { outline: none; }
+      ::-webkit-scrollbar { width: 0; height: 0; }
+    </style>
+  <link rel="icon" href="/bulanan/favicon.ico"/></head>
+  <body>
+    <noscript>Bulanan butuh JavaScript. Aktifkan dulu di pengaturan browser.</noscript>
+    <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    </script>
+  <script src="/bulanan/_expo/static/js/web/index-49d37a28b962cddfa7f98d2957351112.js" defer></script>
+</body>
+</html>
