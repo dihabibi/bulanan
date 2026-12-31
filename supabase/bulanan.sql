@@ -1,5 +1,5 @@
 -- Bulanan: tabel, izin, permintaan akses, dan email. Satu berkas, dijalankan sekali di SQL Editor. Aman dijalankan ulang.
--- Boleh satu proyek dengan Trah: semua nama di sini diawali bln_, jadi tidak menyentuh data Trah.
+-- Emailnya belum menyala sampai kunci Resend dipasang. Perintahnya ada di bagian Email.
 --
 -- Pegangan keamanannya:
 --   * Kunci publik ada di situs, jadi siapa pun bisa memanggil API ini. Tamu (anon) hanya boleh memanggil bln_info,
@@ -8,6 +8,9 @@
 --     Aturan itu dijaga di sini (RLS), bukan di aplikasi.
 --   * Yang "ikut mencatat" hanya bisa menambah pengeluaran, serta mengubah catatannya sendiri.
 --   * Tidak ada hak DELETE dari aplikasi. "Hapus" berarti deleted = true. Menghapus sungguhan lewat bln_delete.
+create extension if not exists pg_net with schema extensions;
+create extension if not exists supabase_vault with schema vault;
+
 begin;
 
 /* ---------- Tabel ---------- */
@@ -268,33 +271,84 @@ begin
 end $$;
 
 /* ---------- Email ke pemilik setiap ada yang minta izin ---------- */
--- Memakai kunci Resend yang sudah dipasang untuk Trah (0004_email.sql di repo trah). Belum dipasang: tidak ada email, sisanya tetap jalan.
--- Hasilnya bisa dilihat dengan: select public.mail_status();
+-- Dikirim lewat Resend. Kuncinya disimpan terenkripsi di Vault dengan nama bulanan_resend, tidak pernah ditulis di berkas ini.
+--   select public.email_pasang('KUNCI_RESEND');   memasang kunci lalu mengirim email percobaan
+--   select public.email_cek();                    hasil email terakhir, dalam kalimat biasa
+--   select public.email_matikan();                berhenti mengirim email
+-- Kunci juga bisa dipasang dari halaman Vault di Supabase, asal namanya bulanan_resend.
+create table if not exists public.bln_mail_log (id bigint not null, at timestamptz not null default now()); -- nomor kiriman saja, isinya tidak disimpan
+
+create or replace function public.bln_kirim(p_to text, p_subject text, p_lines text[], p_button text, p_url text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare k text; n bigint; aman text;
+begin
+  select v.decrypted_secret into k from vault.decrypted_secrets v where v.name = 'bulanan_resend'; k := btrim(coalesce(k, ''), E' \t\r\n''"');
+  if k = '' or coalesce(p_to, '') = '' then return null; end if;
+  -- Nama ditulis sendiri oleh yang meminta, jadi tidak boleh ikut terbaca sebagai HTML.
+  select string_agg('<p style="margin:0 0 14px">' || replace(replace(replace(replace(l, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') || '</p>', '' order by i) into aman from unnest(p_lines) with ordinality z(l, i);
+  select net.http_post(url := 'https://api.resend.com/emails',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'User-Agent', 'Bulanan', 'Authorization', 'Bearer ' || k),
+    body := jsonb_build_object('from', 'Bulanan <onboarding@resend.dev>', 'to', jsonb_build_array(p_to), 'subject', p_subject,
+      'text', array_to_string(p_lines, E'\n\n') || E'\n\n' || p_button || E':\n' || p_url,
+      'html', '<div style="max-width:480px;margin:0 auto;padding:24px 20px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:16px;line-height:1.5;color:#22346b">' || aman
+        || '<p style="margin:24px 0 0"><a href="' || p_url || '" style="display:inline-block;padding:14px 24px;border-radius:14px;background:#304b8e;color:#ffffff;text-decoration:none;font-weight:600">' || p_button || '</a></p></div>'),
+    timeout_milliseconds := 10000) into n;
+  delete from public.bln_mail_log l where l.at < now() - interval '30 days'; insert into public.bln_mail_log (id) values (n); return n;
+end $$;
+
 create or replace function public.bln_mail() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare k text; em text; n bigint; nm text; u text; t text[]; s text; aman text;
+declare em text;
 begin
   if new.status <> 'pending' or (tg_op = 'UPDATE' and old.id = new.id) then return null; end if;
-  if to_regclass('vault.decrypted_secrets') is null then return null; end if;
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = ''trah_resend''' into k;
   select x.email into em from public.bln_books b join auth.users x on x.id = b.owner where b.id = new.book_id;
-  if k is null or coalesce(em, '') = '' then return null; end if;
-  nm := new.name; u := 'https://dihabibi.github.io/bulanan/?izin=' || new.book_id;
-  s := format('%s minta akses ke catatan bulananmu', nm);
-  t := array[format('%s%s ingin %s.', nm, coalesce(' (' || nullif(new.email, '') || ')', ''), case new.role when 'catat' then 'melihat dan ikut mencatat di catatan bulananmu' else 'melihat catatan bulananmu' end),
-    format('Selama belum kamu izinkan, %s tidak bisa melihat apa pun.', nm), format('Kalau kamu tidak kenal %s, abaikan saja email ini.', nm)];
-  -- Nama ditulis sendiri oleh yang meminta, jadi tidak boleh ikut terbaca sebagai HTML.
-  select string_agg('<p style="margin:0 0 14px">' || replace(replace(replace(replace(l, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') || '</p>', '' order by i) into aman from unnest(t) with ordinality z(l, i);
-  execute 'select net.http_post(url := $1, headers := $2, body := $3)' into n using 'https://api.resend.com/emails',
-    jsonb_build_object('Content-Type', 'application/json', 'User-Agent', 'Bulanan', 'Authorization', 'Bearer ' || k),
-    jsonb_build_object('from', 'Bulanan <onboarding@resend.dev>', 'to', jsonb_build_array(em), 'subject', s,
-      'text', array_to_string(t, E'\n\n') || E'\n\nLihat dan jawab:\n' || u,
-      'html', '<div style="max-width:480px;margin:0 auto;padding:24px 20px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:16px;line-height:1.5;color:#22346b">' || aman
-        || '<p style="margin:24px 0 0"><a href="' || u || '" style="display:inline-block;padding:14px 24px;border-radius:14px;background:#304b8e;color:#ffffff;text-decoration:none;font-weight:600">Lihat dan jawab</a></p></div>');
-  if n is not null and to_regclass('public.mail_log') is not null then execute 'insert into public.mail_log (id) values ($1)' using n; end if;
+  perform public.bln_kirim(em, format('%s minta akses ke catatan bulananmu', new.name), array[
+    format('%s%s ingin %s.', new.name, coalesce(' (' || nullif(new.email, '') || ')', ''), case new.role when 'catat' then 'melihat dan ikut mencatat di catatan bulananmu' else 'melihat catatan bulananmu' end),
+    format('Selama belum kamu izinkan, %s tidak bisa melihat apa pun.', new.name), format('Kalau kamu tidak kenal %s, abaikan saja email ini.', new.name)],
+    'Lihat dan jawab', 'https://dihabibi.github.io/bulanan/?izin=' || new.book_id);
   return null;
 exception when others then -- email yang gagal tidak boleh menggagalkan permintaannya
   raise warning 'Email permintaan izin tidak terkirim: %', sqlerrm; return null;
+end $$;
+
+-- p_email kosong: memakai email akun pertama yang pernah masuk ke Bulanan.
+create or replace function public.email_pasang(p_key text, p_email text default null) returns text
+language plpgsql security definer set search_path = '' as $$
+declare k text := btrim(coalesce(p_key, ''), E' \t\r\n''"'); em text := nullif(btrim(coalesce(p_email, '')), ''); s uuid;
+begin
+  if k !~ '^re_[A-Za-z0-9_]{8,}$' then return 'Belum dipasang. Kunci Resend selalu diawali re_ dan tanpa spasi. Salin ulang dari halaman API Keys di Resend.'; end if;
+  select v.id into s from vault.secrets v where v.name = 'bulanan_resend';
+  if s is null then perform vault.create_secret(k, 'bulanan_resend', 'Kunci Resend untuk email Bulanan'); else perform vault.update_secret(s, k); end if;
+  if em is null then select u.email into em from auth.users u order by u.created_at limit 1; end if;
+  if em is null then return 'Kunci tersimpan. Email percobaan belum dikirim karena belum ada yang pernah masuk ke Bulanan.'; end if;
+  perform public.bln_kirim(em, 'Email dari Bulanan sudah menyala', array['Ini email percobaan. Mulai sekarang, setiap ada yang minta akses ke catatan bulananmu, kabarnya masuk ke sini.'], 'Buka Bulanan', 'https://dihabibi.github.io/bulanan/');
+  return format('Kunci tersimpan. Email percobaan sedang dikirim ke %s. Tunggu sekitar 10 detik, lalu jalankan: select public.email_cek();', em);
+end $$;
+
+create or replace function public.email_cek() returns text
+language plpgsql security definer set search_path = '' as $$
+declare l public.bln_mail_log; c int; b text; e text; o boolean; w text;
+begin
+  if not exists (select 1 from vault.secrets v where v.name = 'bulanan_resend') then return 'Email belum menyala. Pasang kuncinya dulu dengan email_pasang.'; end if;
+  select * into l from public.bln_mail_log x order by x.at desc, x.id desc limit 1;
+  if l.id is null then return 'Kunci sudah terpasang, tapi belum ada email yang dikirim.'; end if;
+  w := 'Email terakhir, jam ' || to_char(l.at at time zone 'Asia/Jakarta', 'HH24.MI') || ' WIB: ';
+  select r.status_code, coalesce(r.content, ''), r.error_msg, r.timed_out into c, b, e, o from net._http_response r where r.id = l.id order by r.created desc limit 1;
+  if not found then return w || case when l.at > now() - interval '2 minutes' then 'masih dikirim. Tunggu beberapa detik, lalu jalankan lagi.' else 'hasilnya sudah tidak tersimpan. Supabase cuma menyimpannya 6 jam.' end; end if;
+  return w || case
+    when c between 200 and 299 then 'terkirim. Kalau tidak ada di kotak masuk, cek folder Spam.'
+    when b ilike '%own email address%' then 'ditolak. Resend cuma mau mengirim ke email yang dipakai mendaftar di Resend.'
+    when c = 401 or b ilike '%api_key%' or b ilike '%api key%' then 'ditolak karena kuncinya salah atau sudah dihapus. Buat kunci baru di Resend, lalu pasang lagi.'
+    when c = 429 then 'ditolak karena jatah email gratis hari ini sudah habis. Besok jalan lagi sendiri.'
+    when c is null then 'Resend tidak bisa dihubungi. ' || coalesce(e, case when o then 'Waktunya habis.' else '' end)
+    else 'ditolak Resend dengan kode ' || c || '. ' || left(b, 300) end;
+end $$;
+
+create or replace function public.email_matikan() returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from vault.secrets v where v.name = 'bulanan_resend';
+  return case when found then 'Email dimatikan dan kuncinya dihapus dari sini. Hapus juga kuncinya di Resend.' else 'Email memang belum menyala.' end;
 end $$;
 drop trigger if exists bln_mail on public.bln_requests;
 create trigger bln_mail after insert or update on public.bln_requests for each row execute function public.bln_mail();
@@ -307,8 +361,9 @@ alter table public.bln_rows enable row level security;
 alter table public.bln_invites enable row level security;
 alter table public.bln_requests enable row level security;
 alter table public.bln_request_log enable row level security;
-revoke all on public.bln_books, public.bln_hidden, public.bln_members, public.bln_rows, public.bln_invites, public.bln_requests, public.bln_request_log from public, anon, authenticated;
-grant usage on schema public to authenticated;
+alter table public.bln_mail_log enable row level security;
+revoke all on public.bln_books, public.bln_hidden, public.bln_members, public.bln_rows, public.bln_invites, public.bln_requests, public.bln_request_log, public.bln_mail_log from public, anon, authenticated;
+grant usage on schema public to anon, authenticated;
 grant select on public.bln_books, public.bln_hidden, public.bln_members, public.bln_rows, public.bln_requests to authenticated;
 -- env, created_by, updated_by, dan updated_at tidak ada di daftar, jadi klien yang mencoba mengisinya langsung ditolak.
 grant insert (book_id, kind, id, data, deleted), update (book_id, kind, id, data, deleted) on public.bln_rows to authenticated;
@@ -335,7 +390,7 @@ create policy ubah on public.bln_rows for update to authenticated using (public.
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'bln\_%' loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'bln\_%' or p.proname in ('email_pasang', 'email_cek', 'email_matikan')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
 end $$;
@@ -360,5 +415,5 @@ commit;
 
 -- Memberi tahu API bahwa ada tabel baru, lalu menampilkan hasilnya. Yang harus muncul: "Bulanan sudah siap".
 notify pgrst, 'reload schema';
-select case when count(*) = 7 then 'Bulanan sudah siap' else 'Belum lengkap, baru ' || count(*) || ' dari 7 tabel' end as hasil
-from pg_tables where schemaname = 'public' and tablename in ('bln_books', 'bln_hidden', 'bln_members', 'bln_rows', 'bln_invites', 'bln_requests', 'bln_request_log');
+select case when count(*) = 8 then 'Bulanan sudah siap' else 'Belum lengkap, baru ' || count(*) || ' dari 8 tabel' end as hasil
+from pg_tables where schemaname = 'public' and tablename in ('bln_books', 'bln_hidden', 'bln_members', 'bln_rows', 'bln_invites', 'bln_requests', 'bln_request_log', 'bln_mail_log');

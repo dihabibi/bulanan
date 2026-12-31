@@ -76,6 +76,11 @@ test('email: satu per permintaan, nama tidak terbaca sebagai HTML', async () => 
   const d = await buat({ email: true }), [{ b }] = await d.as('raka', `select bln_create('Raka') b`), [{ c }] = await d.as('raka', `select bln_invite($1) c`, [b]);
   await d.as('sinta', `select bln_ask($1, 'catat', 'Sinta <b>x</b>')`, [c]); let l = (await d.db.query('select * from net.antre')).rows; assert.equal(l.length, 1); const m = l[0].body;
   assert.deepEqual(m.to, ['raka@contoh.id']); assert.match(m.subject, /^Sinta .* minta akses ke catatan bulananmu$/); assert.match(m.text, new RegExp(`\\?izin=${b}$`)); assert.ok(!m.html.includes('<b>x')); assert.match(m.html, /&lt;b&gt;/); assert.match(m.text, /ikut mencatat/);
-  const [{ id }] = await d.as('raka', `select id from bln_requests`); await d.as('raka', `select bln_decide($1, true)`, [id]); assert.equal((await d.db.query('select * from net.antre')).rows.length, 1); assert.equal((await d.db.query('select * from mail_log')).rows.length, 1);
-  await d.db.exec('drop function net.http_post(text, jsonb, jsonb)'); await d.as('wati', `select bln_ask($1, 'lihat', 'Wati')`, [c]); assert.equal((await d.as('raka', `select * from bln_requests where status = 'pending'`)).length, 1);
+  const [{ id }] = await d.as('raka', `select id from bln_requests`); await d.as('raka', `select bln_decide($1, true)`, [id]); assert.equal((await d.db.query('select * from net.antre')).rows.length, 1); assert.equal((await d.db.query('select * from bln_mail_log')).rows.length, 1);
+  await d.db.exec('drop function net.http_post'); await d.as('wati', `select bln_ask($1, 'lihat', 'Wati')`, [c]); assert.equal((await d.as('raka', `select * from bln_requests where status = 'pending'`)).length, 1);
+});
+test('proyek Supabase baru, tanpa hak bawaan: semua tetap jalan dan yang tertutup tetap tertutup', async () => {
+  const d = await siap('catat', { bawaan: false }); assert.equal((await d.as(null, `select bln_info($1) x`, [d.c]))[0].x.owner, 'Raka'); await tolak(d.as(null, `select * from bln_rows`), /permission denied/);
+  assert.deepEqual(await lihat(d, 'sinta'), []); await d.terima('catat'); assert.deepEqual(await lihat(d, 'sinta'), ['bulan/2026-12', 'env/pokok', 'jatah/2027-01:pokok', 'tx/t1']); await d.put('sinta', d.b, 'tx', 's1', { e: 'pokok', n: 'Telur', j: 5 }); assert.equal((await lihat(d, 'raka')).length, 10);
+  for (const f of ['email_pasang(\'re_abcdefghijk\')', 'email_cek()', 'email_matikan()', 'bln_kirim(\'a\', \'b\', array[\'c\'], \'d\', \'e\')']) for (const w of ['sinta', null]) await tolak(d.as(w, `select public.${f}`), /permission denied/); // hanya pemilik proyek
 });
