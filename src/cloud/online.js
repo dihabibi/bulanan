@@ -17,7 +17,8 @@ import { createSync } from './sync';
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
 let N = { sesi: undefined, buku: null, status: '', minta: [], orang: [], sembunyi: [], tanya: null, sibuk: false, memuat: false, galat: null, pulang: null }, mesin = null, lepas = null, bilang = () => {}, kenal = new Set(); const dengar = new Set();
 const pasang = o => { N = { ...N, ...o }; dengar.forEach(f => f()); };
-export const useNet = () => useSyncExternalStore(f => (dengar.add(f), () => dengar.delete(f)), () => N, () => N);
+const telinga = f => (dengar.add(f), () => dengar.delete(f));
+export const useNet = pilih => { const isi = () => (pilih ? pilih(N) : N); return useSyncExternalStore(telinga, isi, isi); }; // pilih: ambil satu nilai saja, supaya tidak digambar ulang untuk hal lain
 
 export const api = buatApi(buatClient()); // dibuat saat berkas ini dimuat, jadi ?ajakan= sudah terpasang lagi sebelum dibaca di bawah
 const param = k => (web ? new URLSearchParams(window.location.search).get(k) : null);
@@ -53,7 +54,7 @@ async function punyaku() { // buka catatan sendiri, atau buatkan kalau belum ada
   const u = N.sesi; if (!u) return false; let l = await cek(true); const S = ambil(), punya = l.find(x => x.peran === 'owner');
   if (punya) { if (!S.buku && !isiKosong(S.st)) { pasang({ tanya: { n: Object.keys(S.st.tx).length } }); return false; } await buka(punya); await nyalakan(); return true; }
   const st = S.buku ? await isiSini() : S.st, id = await api.buat(u.nama.split(' ').slice(0, 3).join(' ')); // semua amplop pribadi tertutup sejak awal, pemilik yang membukanya
-  await api.aturSembunyi(id, [MASUK, ...semuaEnv(st).filter(e => e.simpan || e.id === 'pribadi').map(e => e.id)]); l = await api.buku(); pasang({ buku: l }); await buka(l.find(x => x.id === id), st); buangIsi(null); await nyalakan(true); return true;
+  await api.aturSembunyi(id, [MASUK, ...semuaEnv(st).filter(e => e.id === 'pribadi').map(e => e.id)]); l = await api.buku(); pasang({ buku: l }); await buka(l.find(x => x.id === id), st); buangIsi(null); await nyalakan(true); return true;
 }
 // Menyiapkan catatan online sampai berhasil. Dulu kegagalannya diam saja, jadi pengguna yang sudah masuk disuruh masuk lagi.
 let kerja = null, ulang, kali = 0;

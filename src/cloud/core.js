@@ -52,11 +52,12 @@ function pulang() {
     if (s && Date.now() - s.at < 36e5) { for (const [k, v] of new URLSearchParams(s.q)) if (!u.searchParams.has(k)) u.searchParams.set(k, v); tampil(u); }
   } catch {}
 }
-// storageKey sendiri: Trah dan Bulanan satu alamat (dihabibi.github.io), jadi tanpa ini keduanya berebut tempat menyimpan login.
+// storageKey sendiri: aplikasi lain juga ada di alamat yang sama (dihabibi.github.io), jadi tempat menyimpan loginnya dipisah.
 const uji = web && window.__supabase; // hanya untuk tes di komputer sendiri
 export function buatClient() {
   if (web) pulang();
-  return createClient(uji ? uji.url : SUPABASE_URL, uji ? uji.key : SUPABASE_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: web, persistSession: true, autoRefreshToken: true, storageKey: 'bulanan:login', ...(web ? {} : { storage: AsyncStorage }) }, db: { retry: false, timeout: 6e4 } });
+  if (web) try { localStorage.removeItem('bulanan:login'); } catch {} // sisa login dari proyek Supabase yang lama
+  return createClient(uji ? uji.url : SUPABASE_URL, uji ? uji.key : SUPABASE_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: web, persistSession: true, autoRefreshToken: true, storageKey: 'bulanan:masuk', ...(web ? {} : { storage: AsyncStorage }) }, db: { retry: false, timeout: 6e4 } });
 }
 
 /* ---------- API ---------- */

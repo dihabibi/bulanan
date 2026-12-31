@@ -21,6 +21,6 @@ export function excel(st, kini) {
   const envs = semuaEnv(st), nama = e => (e === MASUK ? 'Uang masuk' : (st.env[e] || { n: 'Amplop lama' }).n), l = Object.values(st.tx).sort(terbaru).reverse();
   return buatXlsx([
     { n: 'Catatan', w: [12, 10, 32, 16, 15, 15, 15, 18], rows: [['Tanggal', 'Hari', 'Catatan', 'Amplop', 'Uang keluar', 'Uang masuk', 'Cara', 'Dicatat oleh'], ...l.map(t => [{ d: t.d }, HARI[new Date(t.d + 'T12:00').getDay()], t.n, nama(t.e), t.e === MASUK ? null : t.j, t.e === MASUK ? t.j : null, CARA[t.c] || '', t.oleh || ''])] },
-    { n: 'Per bulan', w: [18, 16, 15, 15, 15], rows: [['Bulan', 'Amplop', 'Jatah', 'Terpakai', 'Sisa'], ...bulanAda(st).flatMap(b => ringkas(st, b, kini).envs.filter(e => envs.some(x => x.id === e.id)).map(e => [namaBulan(b, true), e.n, e.jatah, e.pakai, e.simpan ? null : e.sisa]))] },
+    { n: 'Per bulan', w: [18, 16, 15, 15, 15], rows: [['Bulan', 'Amplop', 'Jatah', 'Terpakai', 'Sisa'], ...bulanAda(st).flatMap(b => ringkas(st, b, kini).envs.filter(e => envs.some(x => x.id === e.id)).map(e => [namaBulan(b, true), e.n, e.jatah, e.pakai, e.sisa]))] },
   ]);
 }

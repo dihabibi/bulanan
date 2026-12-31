@@ -18,24 +18,24 @@ const kataKeAngka = t => t.replace(KATA, (m, i) => { if (/\d\s*$/.test(t.slice(0
 /* ---------- Tebakan amplop ---------- */
 const KAMUS = {
   anak: 'susu popok pampers diaper mainan sekolah spp les anak bayi bubur mpasi imunisasi posyandu paud tk daycare botol dot seragam buku mewarnai jajan-anak minyak-telon bedak-bayi',
-  simpan: 'nabung tabung tabungan simpan simpanan emas deposito investasi reksadana',
   pokok: 'beras telur sayur sayuran listrik token air pdam galon gas elpiji minyak sabun pasar tahu tempe ayam daging ikan internet wifi pulsa kuota gula garam bumbu cabai bawang deterjen kontrakan kos sewa cicilan kpr iuran sampah obat dokter bpjs indomaret alfamart minimarket supermarket belanja tisu shampo sampo odol buah mie indomie sarimi supermi kecap saus tepung santan roti keju mentega margarin teh sirup sarden nugget sosis bakso aqua mineral pewangi pembersih pel sapu lampu baterai pokok',
-  pribadi: 'bensin pertalite pertamax kopi makan parkir tol ojek gojek grab nonton bioskop rokok cukur potong rambut baju sepatu jajan game pulsa-game skincare gym buku hadiah kado arisan servis',
+  pribadi: 'bensin pertalite pertamax kopi makan parkir tol ojek gojek grab nonton bioskop rokok cukur potong rambut baju sepatu jajan game pulsa-game skincare gym buku hadiah kado arisan servis pribadi simpanan nabung tabungan emas investasi',
 };
 const PETA = {}; for (const [e, t] of Object.entries(KAMUS)) for (const w of t.split(' ')) if (!(w in PETA)) PETA[w.replace(/-/g, ' ')] = e;
 const kata = n => n.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length > 1), UMUM = new Set(['kg', 'pak', 'kotak', 'botol', 'buah', 'liter', 'di', 'ke', 'untuk', 'buat', 'beli', 'bayar', 'dan', 'yang', 'isi', 'ulang']);
+const urutan = new WeakMap(), terakhir = st => { let l = urutan.get(st.tx); if (!l) urutan.set(st.tx, (l = Object.values(st.tx).sort(terbaru).slice(0, 600))); return l; }; // diurutkan sekali saja, bukan tiap huruf
 // Urutannya: nama amplop disebut, pernah dicatat dengan nama yang mirip, kamus, lalu amplop yang tersisa.
 export function tebak(st, nama) {
   const envs = semuaEnv(st), w = kata(nama), low = w.join(' '); if (!envs.length) return null;
-  const sebut = envs.find(e => w.includes(e.n.toLowerCase()) && (w.length > 1 || !(PETA[w[0]] && st.env[PETA[w[0]]]))); if (sebut) return sebut.id;
+  const sebut = envs.find(e => (w.includes(e.n.toLowerCase()) || (e.n.includes(' ') && low.includes(e.n.toLowerCase()))) && (w.length > 1 || !(PETA[w[0]] && st.env[PETA[w[0]]]))); if (sebut) return sebut.id;
   const inti = w.filter(x => !UMUM.has(x)); let sama = null, mirip = null, nilai = 0;
-  for (const t of Object.values(st.tx).sort(terbaru).slice(0, 600)) {
+  for (const t of terakhir(st)) {
     if (t.e === MASUK || t.c === 'tutup' || !st.env[t.e] || st.env[t.e].arsip) continue; const k = kata(t.n); if (k.join(' ') === low && low) { sama = t.e; break; }
     const n = inti.filter(x => k.includes(x)).length / (inti.length || 1); if (n > nilai && n >= 0.5) { nilai = n; mirip = t.e; }
   }
   if (sama) return sama; if (mirip && nilai === 1) return mirip;
   const ada = e => st.env[e] && !st.env[e].arsip, k = Object.keys(PETA).filter(x => x.includes(' ') && low.includes(x)).concat(w).map(x => PETA[x]).find(e => e && ada(e));
-  return k || mirip || (ada('pribadi') ? 'pribadi' : envs.find(e => !e.simpan)?.id || envs[0].id);
+  return k || mirip || (ada('pribadi') ? 'pribadi' : envs[0].id);
 }
 
 /* ---------- Membaca tulisan ---------- */

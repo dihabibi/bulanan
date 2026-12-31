@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { FONTS, PALET, ThemeCtx, useC } from './src/theme';
-import { ambil, atur, muat, ubah, useStore } from './src/store';
+import { ambil, atur, DRAF, Gerbang, muat, PESAN, ubah, useStore, useSumber } from './src/store';
 import { AJAKAN, buangParam, IZIN, kosongkan, net, useNet } from './src/cloud/online';
-import { bacaCadangan, bukaBulan, bulanDari, KIND, namaBulan, rp, tgl, usulBulan } from './src/data/uang.js';
+import { bacaCadangan, bukaBulan, bulanDari, KIND, namaBulan, penampung, rp, tgl, usulBulan } from './src/data/uang.js';
 import { excel } from './src/data/xlsx.js';
 import { bukaBerkas, pengingat, simpanBerkas } from './src/alat/berkas';
 import { closeLayers, layerCount, openLayer } from './src/ui/back';
@@ -17,7 +17,7 @@ import Beranda, { PilihBulan } from './src/screens/Beranda';
 import Riwayat, { UbahTx } from './src/screens/Riwayat';
 import Rekap from './src/screens/Rekap';
 import Lainnya, { Akun, Cadangan, Warna } from './src/screens/Lainnya';
-import SatuAmplop, { PakaiSimpanan, Pindah, UbahAmplop } from './src/screens/SatuAmplop';
+import SatuAmplop, { Pindah, UbahAmplop } from './src/screens/SatuAmplop';
 import Bagi, { BulanBaru, Tutup } from './src/screens/Bagi';
 import Tagihan, { UbahTagihan } from './src/screens/Tagihan';
 import Bagikan, { UbahOrang } from './src/screens/Bagikan';
@@ -28,8 +28,11 @@ import { Ajakan, Gabung, Masuk } from './src/screens/Awal';
 
 // Halaman penuh, dan lembar bawah (punya judul)
 const HALAMAN = { bagi: Bagi, bulanbaru: BulanBaru, tutup: Tutup, amplop: SatuAmplop, ubahamplop: UbahAmplop, tagihan: Tagihan, bagikan: Bagikan, foto: Foto, hasilnota: HasilNota, suara: Suara, akun: Akun, warna: Warna, cadangan: Cadangan, kunci: Kunci };
-const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], pindah: [Pindah, 'Pindahkan jatah'], pakaisimpanan: [PakaiSimpanan, 'Pakai simpanan'], ubahtagihan: [UbahTagihan, 'Tagihan rutin'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
-const TAB = [['beranda', 'amplop', 'Beranda', Beranda], ['riwayat', 'riwayat', 'Riwayat', Riwayat], ['rekap', 'rekap', 'Rekap', Rekap], ['lainnya', 'lainnya', 'Lainnya', Lainnya]];
+for (const k in HALAMAN) HALAMAN[k] = memo(HALAMAN[k]); // hanya digambar ulang kalau isinya memang berubah
+const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], pindah: [Pindah, 'Pindahkan jatah'], ubahtagihan: [UbahTagihan, 'Tagihan rutin'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
+for (const k in LEMBAR) LEMBAR[k][0] = memo(LEMBAR[k][0]);
+const TAB = [['beranda', 'amplop', 'Beranda', Beranda], ['riwayat', 'riwayat', 'Riwayat', Riwayat], ['rekap', 'rekap', 'Rekap', Rekap], ['lainnya', 'lainnya', 'Lainnya', Lainnya]].map(t => [...t.slice(0, 3), memo(t[3])]);
+function PesanSingkat({ bawah }) { return <Pesan m={useSumber(PESAN)} bawah={bawah} />; }
 const tenang = web && typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function App() {
@@ -51,31 +54,35 @@ function Menu({ L, tab, ke, alas, titik }) { // bilah bawah di HP, bilah samping
 }
 
 function Utama({ uk, alas }) {
-  const S = useStore(), { st, buku, set } = S, N = useNet(), C = useC(), [kini, setKini] = useState(tgl()), kb = bulanDari(kini), [b, setB] = useState(kb), [tab, setTab] = useState('beranda'), [hal, setHal] = useState([]), [psn, setPsn] = useState(null), [draf, setDraf] = useState({ t: '', c: 'tulis' }), [baru, setBaru] = useState(null), [ajak, setAjak] = useState(AJAKAN ? 1 : 0), [kunci, setKunci] = useState(!!set.kunci), k = useRef(0), pernah = useRef(new Set(['beranda']));
-  const L = useMemo(() => hitungLayar(uk.w, uk.h), [uk]), LP = useMemo(() => hitungLayar(uk.w, uk.h, true), [uk]), peran = !buku || buku.peran === 'owner' ? 'semua' : buku.peran === 'catat' ? 'catat' : 'tidak', aku = N.sesi ? N.sesi.nama : '', buka1 = hal.filter(p => !p.pergi), A = useRef({}); pernah.current.add(tab);
+  const S = useStore(), { st, buku, set } = S, N = useNet(), C = useC(), [kini, setKini] = useState(tgl()), kb = bulanDari(kini), [b, setB] = useState(kb), [tab, setTab] = useState('beranda'), [hal, setHal] = useState([]), [baru, setBaru] = useState(null), [ajak, setAjak] = useState(AJAKAN ? 1 : 0), [kunci, setKunci] = useState(!!set.kunci), k = useRef(0), pernah = useRef(new Set(['beranda']));
+  const L = useMemo(() => hitungLayar(uk.w, uk.h), [uk]), LP = useMemo(() => hitungLayar(uk.w, uk.h, true), [uk]), peran = !buku || buku.peran === 'owner' ? 'semua' : buku.peran === 'catat' ? 'catat' : 'tidak', aku = N.sesi ? N.sesi.nama : '', buka1 = hal.filter(p => !p.pergi), A = useRef({}), Z = useRef({}); pernah.current.add(tab); Z.current = { b, tab, kini, kb, peran, aku };
 
   /* ---------- Halaman bertumpuk ---------- */
-  const shut = useCallback(cepat => { setHal(l => { const i = l.map(p => !p.pergi).lastIndexOf(true); return cepat ? l.filter((_, j) => j !== i) : l.map((p, j) => (j === i ? { ...p, pergi: true } : p)); }); if (!cepat) wait(640, () => setHal(l => l.filter(p => !p.pergi))); }, []);
-  const buka = useCallback((id, props, asal) => { setPsn(null); setHal(l => (l.some(p => p.id === id && !p.pergi) ? l : [...l, { id, props, asal, k: ++k.current }])); openLayer(shut); }, []);
-  const ganti = useCallback((id, props) => { const n = ++k.current; setHal(l => [...l, { id, props, k: n, pudar: true }]); wait(520, () => setHal(l => l.filter((p, i) => p.k === n || i !== l.findIndex(q => q.k === n) - 1))); }, []); // yang lama dibuang setelah yang baru menutupinya
+  const shut = useCallback(cepat => { setHal(l => { const i = l.map(p => !p.pergi).lastIndexOf(true); return cepat ? l.filter((_, j) => j !== i) : l.map((p, j) => (j === i ? { ...p, pergi: true } : p)); }); if (!cepat) wait(330, () => setHal(l => l.filter(p => !p.pergi))); }, []);
+  const buka = useCallback((id, props, asal) => { PESAN.atur(null); setHal(l => (l.some(p => p.id === id && !p.pergi) ? l : [...l, { id, props, asal, k: ++k.current }])); openLayer(shut); }, []);
+  const ganti = useCallback((id, props) => { const n = ++k.current; setHal(l => [...l, { id, props, k: n, pudar: true }]); wait(420, () => setHal(l => l.filter((p, i) => p.k === n || i !== l.findIndex(q => q.k === n) - 1))); }, []); // yang lama dibuang setelah yang baru menutupinya
   const tutup = useCallback((n = 1) => closeLayers(n), []), kosongDua = useCallback(() => closeLayers(layerCount()), []);
-  const pesan = useCallback(m => setPsn(m && { ...m, aksi: m.aksi || (m.lihat ? { t: 'Lihat', f: () => A.current.buka(m.lihat) } : null) }), []);
+  const pesan = useCallback(m => PESAN.atur(m && { ...m, aksi: m.aksi || (m.lihat ? { t: 'Lihat', f: () => A.current.buka(m.lihat) } : null) }), []);
 
   /* ---------- Yang bisa dilakukan dari mana saja ---------- */
+  // Dibuat sekali. Nilai terbaru dibaca lewat Z, jadi perubahan kecil tidak menggambar ulang semua layar.
+  const aksi = useMemo(() => {
   const catat = (list, jeda) => {
-    if (!list.length) return; const l = peran === 'catat' ? list.map(t => ({ ...t, oleh: aku.split(' ').slice(0, 2).join(' ') })) : list, dulu = ubah(s => ({ ...s, tx: { ...s.tx, ...Object.fromEntries(l.map(t => [t.id, t])) } })), bl = [...new Set(l.map(t => bulanDari(t.d)))]; if (bl.length === 1 && bl[0] !== b) setB(bl[0]); if (tab !== 'beranda') setTab('beranda');
+    if (!list.length) return; const { b, tab, peran, aku } = Z.current; const l = peran === 'catat' ? list.map(t => ({ ...t, oleh: aku.split(' ').slice(0, 2).join(' ') })) : list, dulu = ubah(s => ({ ...s, tx: { ...s.tx, ...Object.fromEntries(l.map(t => [t.id, t])) } })), bl = [...new Set(l.map(t => bulanDari(t.d)))]; if (bl.length === 1 && bl[0] !== b) setB(bl[0]); if (tab !== 'beranda') setTab('beranda');
     setBaru({ k: ++k.current + ':', list: l, dulu, jeda }); pesan({ t: l.length > 1 ? `${l.length} catatan tersimpan, ${rp(l.reduce((a, t) => a + t.j, 0))}` : `${l[0].n} ${rp(l[0].j)} tersimpan`, aksi: { t: 'Batalkan', f: () => ubah(s => { const tx = { ...s.tx }; l.forEach(t => delete tx[t.id]); return { ...s, tx }; }) } });
   };
-  const bulanBaru = () => { const u = usulBulan(ambil().st, kb); setB(kb); if (!u.dari) buka('bagi'); else if (Object.keys(u.sisa).length) buka('tutup', { b: u.dari }); else buka('bulanbaru'); }, coba = f => async () => { try { await f(); } catch (e) { pesan({ t: 'Berkasnya belum bisa dibuat. Coba lagi.' }); } };
-  const apl = {
-    b, setB, kini, peran, tab: x => { setTab(x); setPsn(null); }, buka, ganti, tutup, kosongDua, pesan, draf, setDraf, catat, bulanBaru, bisaUbah: t => (peran === 'semua' ? t.c !== 'tutup' && !!st.tx[t.id] : peran === 'catat' && !!t.oleh && t.oleh === aku.split(' ').slice(0, 2).join(' ')),
+  const bulanBaru = () => { const { st } = ambil(), { kb } = Z.current, u = usulBulan(st, kb), P = penampung(st), sisa = Object.keys(u.sisa); setB(kb); if (!u.dari) buka('bagi'); else if (sisa.some(e => !P || e !== P.id)) buka('tutup', { b: u.dari }); else buka('bulanbaru', sisa.length ? { ke: {} } : undefined); }, coba = f => async () => { try { await f(); } catch (e) { pesan({ t: 'Berkasnya belum bisa dibuat. Coba lagi.' }); } };
+  return {
+    setB, tab: x => { setTab(x); PESAN.atur(null); }, buka, ganti, tutup, kosongDua, pesan, setDraf: DRAF.atur, catat, bulanBaru, bisaUbah: (t, { peran, aku } = Z.current) => (peran === 'semua' ? t.c !== 'tutup' && !!ambil().st.tx[t.id] : peran === 'catat' && !!t.oleh && t.oleh === aku.split(' ').slice(0, 2).join(' ')),
     bukaLagi: x => { const dulu = ubah(s => bukaBulan(s, x)); pesan({ t: `${namaBulan(x)} dibuka lagi`, aksi: { t: 'Batalkan', f: () => ubah(() => dulu) } }); },
-    excel: coba(async () => { await simpanBerkas(`bulanan-${kini}.xlsx`, excel(ambil().st, kini), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); pesan({ t: 'Berkas Excel dibuat. Cek folder unduhan.' }); }),
-    cadangkan: coba(async () => { await simpanBerkas(`bulanan-cadangan-${kini}.json`, JSON.stringify({ app: 'bulanan', v: 1, at: new Date().toISOString(), data: ambil().st }), 'application/json'); atur({ cadangan: Date.now() }); pesan({ t: 'Cadangan dibuat. Cek folder unduhan.' }); }),
+    excel: coba(async () => { await simpanBerkas(`bulanan-${Z.current.kini}.xlsx`, excel(ambil().st, Z.current.kini), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); pesan({ t: 'Berkas Excel dibuat. Cek folder unduhan.' }); }),
+    cadangkan: coba(async () => { await simpanBerkas(`bulanan-cadangan-${Z.current.kini}.json`, JSON.stringify({ app: 'bulanan', v: 1, at: new Date().toISOString(), data: ambil().st }), 'application/json'); atur({ cadangan: Date.now() }); pesan({ t: 'Cadangan dibuat. Cek folder unduhan.' }); }),
     ingatkan: coba(async () => { await simpanBerkas('pengingat-bulanan.ics', pengingat(20, 0), 'text/calendar'); pesan({ t: 'Buka berkasnya untuk memasukkan pengingat ke kalender.' }); }),
     pulihkan: async () => { try { const t = await bukaBerkas(); if (t == null) return; const c = bacaCadangan(t); if (!c) return pesan({ t: 'Berkas ini bukan cadangan Bulanan.' }); const dulu = ubah(s => Object.fromEntries(KIND.map(x => [x, { ...s[x], ...c[x] }]))); kosongDua(); pesan({ t: `${Object.keys(c.tx).length} catatan dipulihkan`, aksi: { t: 'Batalkan', f: () => ubah(() => dulu) } }); } catch { pesan({ t: 'Berkasnya tidak bisa dibaca.' }); } },
-    hapusSemua: () => { const dulu = kosongkan(); kosongDua(); setTab('beranda'); setB(kb); pesan({ t: 'Semua catatan dihapus', aksi: { t: 'Batalkan', f: () => ubah(() => dulu) } }); },
-  }; A.current = apl;
+    hapusSemua: () => { const dulu = kosongkan(); kosongDua(); setTab('beranda'); setB(Z.current.kb); pesan({ t: 'Semua catatan dihapus', aksi: { t: 'Batalkan', f: () => ubah(() => dulu) } }); },
+  };
+  }, []);
+  const apl = useMemo(() => ({ ...aksi, b, kini, peran, aku }), [aksi, b, kini, peran, aku]); A.current = apl;
 
   /* ---------- Kejadian ---------- */
   useEffect(() => { net.mulai(m => A.current.pesan(m)); }, []);
@@ -91,22 +98,22 @@ function Utama({ uk, alas }) {
   useEffect(() => { if (!siapTawar || sudah || set.tawar === kb || buka1.length) return; const t = setTimeout(() => { atur({ tawar: kb }); A.current.bulanBaru(); }, 1100); return () => clearTimeout(t); }, [siapTawar, sudah, set.tawar, kb, buka1.length]);
 
   const adaHalaman = buka1.some(p => HALAMAN[p.id]), idx = x => TAB.findIndex(t => t[0] === x), awal = !set.masuk && !ajak && !buku, bawah = buka1.length ? 24 + alas : tab === 'beranda' && peran !== 'tidak' ? (L.rel ? 96 : 146 + alas) : L.rel ? 24 : 82 + alas;
-  if (ajak || awal) return <Apl.Provider value={apl}><Layar.Provider value={LP}>{ajak ? <Ajakan pesan={pesan} onSelesai={() => { buangParam('ajakan'); net.selesaiTamu(); setAjak(0); atur({ masuk: true }); }} /> : <Masuk />}<Pesan m={psn} bawah={24 + alas} />{kunci && <Terkunci onBuka={() => setKunci(false)} />}</Layar.Provider></Apl.Provider>;
+  if (ajak || awal) return <Apl.Provider value={apl}><Layar.Provider value={LP}>{ajak ? <Ajakan pesan={pesan} onSelesai={() => { buangParam('ajakan'); net.selesaiTamu(); setAjak(0); atur({ masuk: true }); }} /> : <Masuk />}<PesanSingkat bawah={24 + alas} />{kunci && <Terkunci onBuka={() => setKunci(false)} />}</Layar.Provider></Apl.Provider>;
   return (
     <Apl.Provider value={apl}>
       <Depth on={adaHalaman} style={{ flex: 1, flexDirection: L.rel ? 'row' : 'column' }} aria-hidden={buka1.length > 0}>
         <Layar.Provider value={L}>
           {L.rel && <Menu L={L} tab={tab} ke={apl.tab} titik={N.minta.length && peran === 'semua' ? 'lainnya' : null} />}
-          <View style={{ flex: 1, minWidth: 0 }}>{TAB.map(([x, , , Isi]) => pernah.current.has(x) && <Page key={x} on={tab === x} side={Math.sign(idx(x) - idx(tab))} vertical={L.rel}><Isi baru={x === 'beranda' ? baru : undefined} /></Page>)}{N.memuat && <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 12 }]}><ActivityIndicator color={C.aksi} /><T k>Membuka catatan</T></View>}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{TAB.map(([x, , , Isi]) => pernah.current.has(x) && <Page key={x} on={tab === x} side={Math.sign(idx(x) - idx(tab))} vertical={L.rel}><Gerbang on={tab === x}><Isi baru={x === 'beranda' ? baru : undefined} /></Gerbang></Page>)}{N.memuat && <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 12 }]}><ActivityIndicator color={C.aksi} /><T k>Membuka catatan</T></View>}</View>
           {!L.rel && <Menu L={L} tab={tab} ke={apl.tab} alas={alas} titik={N.minta.length && peran === 'semua' ? 'lainnya' : null} />}
         </Layar.Provider>
       </Depth>
       <Layar.Provider value={LP}>{hal.map((p, i) => {
         const Isi = HALAMAN[p.id], z = 20 + i; if (!Isi) { const [Lb, judul] = LEMBAR[p.id]; return <LeaveCtx.Provider key={p.k} value={!!p.pergi}><View pointerEvents={p.pergi ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { zIndex: z, overflow: CLIP }]}><Lembar judul={judul}><Lb {...p.props} tutup={tutup} /></Lembar></View></LeaveCtx.Provider>; }
         const e = p.id === 'amplop' && st.env[p.props.id], warna = e ? (C.env[e.w] || C.env.jingga)[1] : C.bg, isi = <Isi {...p.props} />;
-        return e ? <Reveal key={p.k} origin={p.asal} size={{ w: LP.w, h: LP.h }} color={warna} closing={p.pergi} z={z}>{isi}</Reveal> : <LeaveCtx.Provider key={p.k} value={!!p.pergi}><View pointerEvents={p.pergi ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { zIndex: z, overflow: CLIP }]}><Slide ms={620} style={[StyleSheet.absoluteFill, { backgroundColor: warna, boxShadow: '0 -12px 40px rgba(20,28,90,0.18)' }]}>{isi}</Slide></View></LeaveCtx.Provider>;
+        return e ? <Reveal key={p.k} origin={p.asal} size={{ w: LP.w, h: LP.h }} color={warna} closing={p.pergi} z={z}>{isi}</Reveal> : <LeaveCtx.Provider key={p.k} value={!!p.pergi}><View pointerEvents={p.pergi ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { zIndex: z, overflow: CLIP }]}><Slide style={[StyleSheet.absoluteFill, { backgroundColor: warna }]}>{isi}</Slide></View></LeaveCtx.Provider>;
       })}</Layar.Provider>
-      <Pesan m={psn} bawah={bawah} />
+      <PesanSingkat bawah={bawah} />
       {kunci && set.kunci && <Layar.Provider value={LP}><Terkunci onBuka={() => setKunci(false)} /></Layar.Provider>}
     </Apl.Provider>
   );

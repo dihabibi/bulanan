@@ -1,28 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, ReduceMotion } from 'react-native-reanimated';
 import { baca, jadiTx } from '../data/catat.js';
 import { bulanDari, bulanLain, MASUK, namaBulan, namaTgl, ringkas, rp, terbaru, txDi, usulBulan } from '../data/uang.js';
 import { bisaBaca } from '../alat/ocr';
 import { bisaSuara } from '../alat/suara';
 import { useNet } from '../cloud/online';
-import { useStore } from '../store';
-import { IO, useC } from '../theme';
-import { Amplop, IsiAmplop } from '../ui/amplop';
+import { DRAF, useStore, useSumber } from '../store';
+import { useC } from '../theme';
+import { Amplop, IsiAmplop, Kosong } from '../ui/amplop';
 import { BarisPilih, BarisTx } from '../ui/baris';
 import { cfg, wait } from '../ui/cfg';
-import { Beat, Grow, Gulir, Hitung, Ikon, IkonBtn, ke, polos, Press, Rise, Sub, T, Tombol, ukur, useApl, useLayar, web } from '../ui/kit';
+import { Beat, Grow, Gulir, Hitung, Ikon, IkonBtn, Lintas, polos, Press, Rise, Sub, T, Tombol, ukur, useApl, useLayar, web } from '../ui/kit';
 import { Grafik, useBanding } from './Rekap';
 
-const TERBANG = 620;
+const TERBANG = 460;
+const lintasan = ({ dari, ke }) => t => ({ o: t > 0.92 ? (1 - t) * 12 : 1, x: dari.x + (ke.x - dari.x) * t, y: dari.y + (ke.y - dari.y) * (1 - (1 - t) * (1 - t)) - 60 * Math.sin(Math.PI * t), r: -14 + 14 * t, s: 1.15 - 0.35 * t });
 function Kertas({ x, d }) { // selembar catatan yang terbang ke amplopnya
-  const C = useC(), v = useSharedValue(0); useEffect(() => { v.value = withDelay(d * cfg.k, ke(1, TERBANG, IO), ReduceMotion.Never); }, []);
-  const a = useAnimatedStyle(() => { const t = v.value; return { opacity: t === 0 ? 0 : t > 0.92 ? (1 - t) * 12 : 1, transform: [{ translateX: x.dari.x + (x.ke.x - x.dari.x) * t }, { translateY: x.dari.y + (x.ke.y - x.dari.y) * (1 - (1 - t) * (1 - t)) - 60 * Math.sin(Math.PI * t) }, { rotate: `${-14 + 14 * t}deg` }, { scale: 1.15 - 0.35 * t }] }; });
-  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -32, top: -20, width: 64, height: 40, borderRadius: 3, backgroundColor: C.slip, paddingHorizontal: 9, justifyContent: 'center', gap: 5, boxShadow: '0 8px 20px rgba(20,28,90,0.22)' }, a]}>{[1, 0.6].map(w => <View key={w} style={{ height: 3, borderRadius: 2, width: `${w * 100}%`, backgroundColor: C.slipG }} />)}</Animated.View>;
+  const C = useC(); return <Lintas jalan={lintasan(x)} ms={TERBANG} d={d} style={{ position: 'absolute', left: -32, top: -20, width: 64, height: 40, borderRadius: 3, backgroundColor: C.slip, paddingHorizontal: 9, justifyContent: 'center', gap: 5 }}>{[1, 0.6].map(w => <View key={w} style={{ height: 3, borderRadius: 2, width: `${w * 100}%`, backgroundColor: C.slipG }} />)}</Lintas>;
 }
 
 export default function Beranda({ baru }) {
-  const { st, buku } = useStore(), net = useNet(), L = useLayar(), C = useC(), A = useApl(), { b, kini, buka, peran } = A, kb = bulanDari(kini), wadah = useRef(null), refs = useRef({}), gulir = useRef(null);
+  const { st, buku } = useStore(), minta = useNet(n => n.minta.length), L = useLayar(), C = useC(), A = useApl(), { b, kini, buka, peran } = A, kb = bulanDari(kini), wadah = useRef(null), refs = useRef({}), gulir = useRef(null);
   const [tahan, setTahan] = useState(null), [kertas, setKertas] = useState([]), R0 = useMemo(() => ringkas(st, b, kini), [st, b, kini]), R = tahan || R0;
   useEffect(() => { // catatan baru: kertasnya terbang dulu, baru angkanya berkurang
     if (!baru) return; const ids = [...new Set(baru.list.map(t => t.e))].filter(e => refs.current[e]); if (!ids.length || !cfg.k) return; setTahan(ringkas(baru.dulu, b, kini)); gulir.current && gulir.current.scrollTo({ y: 0, animated: true });
@@ -40,15 +38,16 @@ export default function Beranda({ baru }) {
           <View style={{ gap: L.pendek ? 2 : 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <Press onPress={() => buka('pilihbulan')} accessibilityLabel={`${namaBulan(b, true)}, ganti bulan`} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}><T w={6} s={17}>{namaBulan(b, true)}</T><Ikon n="bawah" s={18} /></Press>
-              {punya ? <IkonBtn n="orang" s={22} latar={C.kertas} l={net.minta.length ? `Bagikan catatan, ${net.minta.length} permintaan baru` : 'Bagikan catatan'} onPress={() => buka('bagikan')}>{net.minta.length > 0 && <Beat style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.awas, alignItems: 'center', justifyContent: 'center' }}><T w={7} s={13} lh={1.1} c={C.bg}>{net.minta.length}</T></Beat>}</IkonBtn>
+              {punya ? <IkonBtn n="orang" s={22} latar={C.kertas} l={minta ? `Bagikan catatan, ${minta} permintaan baru` : 'Bagikan catatan'} onPress={() => buka('bagikan')}>{minta > 0 && <Beat style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.awas, alignItems: 'center', justifyContent: 'center' }}><T w={7} s={13} lh={1.1} c={C.bg}>{minta}</T></Beat>}</IkonBtn>
                 : <Press onPress={() => buka('akun')} accessibilityLabel={`Catatan ${buku.nama}, ganti catatan`} style={{ minHeight: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: C.kertas, flexDirection: 'row', alignItems: 'center', gap: 6 }}><T w={6} s={15} numberOfLines={1}>Catatan {buku.nama.split(' ')[0]}</T><Ikon n="bawah" s={16} /></Press>}
             </View>
             <T accessibilityRole="header" aria-level={1} w={7} s={L.pendek ? 28 : Math.max(29, Math.min(46, L.iw * 0.088))}>{lalu ? `${namaBulan(b)} ${R.sisa < 0 ? 'lewat' : 'tersisa'} ` : 'Sisa '}<Hitung n={lalu ? Math.abs(R.sisa) : R.sisa} w={7} s={L.pendek ? 28 : Math.max(29, Math.min(46, L.iw * 0.088))} c={R.sisa < 0 ? C.awas : C.tinta} />{lalu ? '' : ` untuk ${R.hari} hari`}</T>
             <T k>{lalu ? `Terpakai ${rp(R.pakai)} dari ${rp(R.jatah)}.` : R.sisa > 0 ? `Kira-kira aman ${rp(R.sehari)} sehari. ${R.hariIni ? `Hari ini terpakai ${rp(R.hariIni)}.` : 'Hari ini belum ada pengeluaran.'}` : R.jatah > 0 ? 'Uang belanja bulan ini sudah habis.' : 'Jatah bulan ini belum diisi.'}</T>
           </View>
           {kartu}
-          {lewat && punya && !lalu && <Rise d={60} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, paddingLeft: 16, borderRadius: 16, backgroundColor: C.awasL }}><T w={6} lh={1.3} c={C.awas} style={{ flex: 1 }}>{lewat.n} lewat {rp(-lewat.sisa)}</T><Tombol kecil t="Tutup" latar={C.awas} warna={C.bg} onPress={() => { const s = R.belanja.filter(e => e.id !== lewat.id).sort((a, z) => z.sisa - a.sisa)[0]; buka('pindah', { dari: s && s.id, ke: lewat.id, j: -lewat.sisa }); }} accessibilityLabel={`Tutup kekurangan ${lewat.n} dari amplop lain`} /></Rise>}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sela }}>{R.envs.map((e, i) => <Rise key={e.id} d={i * 70} y={34} ms={620}><Press ref={r => { refs.current[e.id] = r; }} accessibilityLabel={`${e.n}, ${e.simpan ? 'terkumpul' : e.lewat ? 'lewat' : 'sisa'} ${rp(Math.abs(e.sisa))} dari ${rp(e.jatah)}`} onPress={() => ukur(refs.current[e.id], o => buka('amplop', { id: e.id }, o && { x: o.x + o.w / 2, y: o.y + o.h * 0.65, r: o.w * 0.4 }))}><Amplop w={e.w} f={e.isi} lebar={lebar} d={300 + i * 90}><IsiAmplop e={e} lebar={lebar} /></Amplop></Press></Rise>)}</View>
+          {lewat && punya && !lalu && <Rise d={60} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, paddingLeft: 16, borderRadius: 16, backgroundColor: C.awasL }}><T w={6} lh={1.3} c={C.awas} style={{ flex: 1 }}>{lewat.n} lewat {rp(-lewat.sisa)}</T><Tombol kecil t="Tutup" latar={C.awas} warna={C.bg} onPress={() => { const s = R.envs.filter(e => e.id !== lewat.id).sort((a, z) => z.sisa - a.sisa)[0]; buka('pindah', { dari: s && s.id, ke: lewat.id, j: -lewat.sisa }); }} accessibilityLabel={`Tutup kekurangan ${lewat.n} dari amplop lain`} /></Rise>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sela }}>{R.envs.map((e, i) => <Rise key={e.id} d={i * 70} y={34} ms={620}><Press ref={r => { refs.current[e.id] = r; }} accessibilityLabel={`${e.n}, ${e.lewat ? 'lewat' : 'sisa'} ${rp(Math.abs(e.sisa))} dari ${rp(e.jatah)}`} onPress={() => ukur(refs.current[e.id], o => buka('amplop', { id: e.id }, o && { x: o.x + o.w / 2, y: o.y + o.h * 0.65, r: o.w * 0.4 }))}><Amplop w={e.w} f={e.isi} lebar={lebar} d={120 + i * 50}><IsiAmplop e={e} lebar={lebar} /></Amplop></Press></Rise>)}
+            {punya && R.envs.length % kol > 0 && <Rise d={R.envs.length * 70} y={34} ms={620}><Press accessibilityLabel="Tambah amplop" onPress={() => buka('ubahamplop')}><Kosong lebar={lebar} /></Press></Rise>}</View>
           {L.iw >= 640 && L.h >= 560 && R.jatah > 0 && <Rise d={240} style={{ backgroundColor: C.kertas, borderRadius: 20, padding: 18, paddingHorizontal: 20, flexDirection: 'row', gap: 24, alignItems: 'center' }}><View style={{ flex: 7 }}><Grafik lebar={((isi - 64) * 7) / 11} hari={null} /></View><View style={{ flex: 4, gap: 8 }}><T w={7} s={17} lh={1.25}>{bd.kalimat}</T><Pressable role="button" onPress={() => A.tab('rekap')} style={{ minHeight: 44, justifyContent: 'center' }}><T w={6} c={C.aksi}>Lihat rekap</T></Pressable></View></Rise>}
           {!L.lebar && terakhir}
         </View>
@@ -61,8 +60,8 @@ export default function Beranda({ baru }) {
 }
 
 /* ---------- Mencatat cepat ---------- */
-function Dok() {
-  const { st } = useStore(), L = useLayar(), C = useC(), { b, kini, buka, catat, draf, setDraf } = useApl(), [ganti, setGanti] = useState({}), inp = useRef(null), list = useMemo(() => baca(st, draf.t, kini).map(x => ({ ...x, e: ganti[x.k] || x.e, ket: x.d !== kini ? namaTgl(x.d) : null })), [draf.t, st, ganti, kini]), isi = !!draf.t.trim();
+const Dok = memo(function Dok() {
+  const { st } = useStore(), L = useLayar(), C = useC(), { b, kini, buka, catat, setDraf } = useApl(), draf = useSumber(DRAF), [ganti, setGanti] = useState({}), inp = useRef(null), list = useMemo(() => baca(st, draf.t, kini).map(x => ({ ...x, e: ganti[x.k] || x.e, ket: x.d !== kini ? namaTgl(x.d) : null })), [draf.t, st, ganti, kini]), isi = !!draf.t.trim();
   const simpan = () => { if (!list.length) return; inp.current && inp.current.blur(); catat(jadiTx(list, draf.c)); setDraf({ t: '', c: 'tulis' }); setGanti({}); };
   return (
     <View style={{ paddingHorizontal: L.iw >= 500 ? L.pad : 14, paddingRight: L.lebar ? 392 : L.iw >= 500 ? L.pad : 14, paddingBottom: L.iw >= 500 && !L.pendek ? 20 : 10, width: '100%', maxWidth: L.iw >= 760 ? undefined : 824, alignSelf: 'center' }}>
@@ -77,7 +76,7 @@ function Dok() {
       </View>
     </View>
   );
-}
+});
 
 /* ---------- Pilih bulan ---------- */
 export function PilihBulan() {

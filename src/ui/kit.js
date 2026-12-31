@@ -1,12 +1,12 @@
-import { createContext, forwardRef, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, forwardRef, memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { angka } from '../data/uang.js';
 import { OUT, useC } from '../theme';
 import { cfg, toLocal, wait } from './cfg';
-import { LeaveCtx, Press, Rise } from './motion';
-export { Beat, Depth, Flip, Grow, LeaveCtx, Page, Pop, Press, Ready, Reveal, Rise, Slide, Turn } from './motion';
+import { LeaveCtx, Press, Pudar, Rise, Slide } from './motion';
+export { Beat, Depth, Grow, LeaveCtx, Lintas, Page, Press, Reveal, Rise, Slide, Turun } from './motion';
 
 export const web = Platform.OS === 'web', CLIP = web ? 'clip' : 'hidden';
 const RM = { reduceMotion: ReduceMotion.Never }; // kecepatannya sudah diatur lewat cfg.k
@@ -23,15 +23,23 @@ export const Apl = createContext(null), useApl = () => useContext(Apl);
 
 /* ---------- Teks ---------- */
 const JU = { 4: 'G4', 5: 'G5', 6: 'G6', 7: 'G7' };
-export function T({ s = 16, w = 4, c, k, lh, style, ...p }) { const C = useC(); return <Text {...p} style={[{ fontFamily: JU[w], fontSize: s, lineHeight: Math.round(s * (lh || (s >= 26 ? 1.1 : s >= 19 ? 1.22 : 1.4))), color: c || (k ? C.pudar : C.tinta), letterSpacing: s >= 26 ? -0.015 * s : 0 }, web && s >= 26 && { textWrap: 'balance' }, style]} />; }
+const gayaT = ({ s = 16, w = 4, c, k, lh, style, ...p }) => { const C = useC(); return { ...p, style: [{ fontFamily: JU[w], fontSize: s, lineHeight: Math.round(s * (lh || (s >= 26 ? 1.1 : s >= 19 ? 1.22 : 1.4))), color: c || (k ? C.pudar : C.tinta), letterSpacing: s >= 26 ? -0.015 * s : 0 }, web && s >= 26 && { textWrap: 'balance' }, style] }; };
+export const T = p => <Text {...gayaT(p)} />;
 export const Judul = ({ children, s, ...p }) => { const L = useLayar(); return <T accessibilityRole="header" aria-level={1} w={7} s={s || Math.max(28, Math.min(L.pendek ? 30 : 38, L.iw * 0.076))} {...p}>{children}</T>; };
 export const Sub = p => <T accessibilityRole="header" aria-level={2} w={7} s={18} {...p} />;
 // Angka uang yang berputar ke nilai barunya.
-export function Hitung({ n, awalan = '', ...p }) {
+export const Hitung = web ? function Hitung({ n, awalan = '', ...p }) { // di web tulisannya diganti langsung, tanpa menggambar ulang layar tiap langkah
+  const r = useRef(null), dari = useRef(n), tulis = v => awalan + (v < 0 ? '-' : '') + 'Rp' + angka(v);
+  useLayoutEffect(() => {
+    if (dari.current === n) return; const a = dari.current, ms = 420 * cfg.k; dari.current = n; const el = r.current && r.current.firstChild; if (!ms || !el || el.nodeType !== 3) return;
+    let id; const t0 = performance.now(), jalan = () => { const x = Math.min(1, (performance.now() - t0) / ms); el.nodeValue = tulis(x === 1 ? n : Math.round(a + (n - a) * (1 - (1 - x) ** 3))); if (x < 1) id = requestAnimationFrame(jalan); }; jalan(); return () => { cancelAnimationFrame(id); el.nodeValue = tulis(n); };
+  }, [n]);
+  return <Text ref={r} {...gayaT(p)}>{tulis(n)}</Text>;
+} : function Hitung({ n, awalan = '', ...p }) {
   const [v, setV] = useState(n), dari = useRef(n), id = useRef(0);
-  useEffect(() => { if (dari.current === n) return; const a = dari.current, t0 = Date.now(), ms = 700 * cfg.k; dari.current = n; if (!ms) return setV(n); const jalan = () => { const x = Math.min(1, (Date.now() - t0) / ms), y = 1 - (1 - x) ** 3; setV(x === 1 ? n : Math.round(a + (n - a) * y)); if (x < 1) id.current = requestAnimationFrame(jalan); }; jalan(); return () => cancelAnimationFrame(id.current); }, [n]);
+  useEffect(() => { if (dari.current === n) return; const a = dari.current, t0 = Date.now(), ms = 420 * cfg.k; dari.current = n; if (!ms) return setV(n); const jalan = () => { const x = Math.min(1, (Date.now() - t0) / ms), y = 1 - (1 - x) ** 3; setV(x === 1 ? n : Math.round(a + (n - a) * y)); if (x < 1) id.current = requestAnimationFrame(jalan); }; jalan(); return () => cancelAnimationFrame(id.current); }, [n]);
   return <T {...p}>{awalan}{v < 0 ? '-' : ''}Rp{angka(v)}</T>;
-}
+};
 
 /* ---------- Ikon ---------- */
 const P = {
@@ -42,12 +50,12 @@ const P = {
   kilat: ['M13 3L6 13.500h5L10.500 21 18 10.500h-5z'], akun: ['M5 20c.6-3.800 3.200-6 7-6s6.400 2.200 7 6'], hapus: ['M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13'], lagi: ['M19 12a7 7 0 1 1-2.200-5.100M17 3v4h-4'],
 };
 const BULAT = { kamera: [12, 13, 3.5], cari: [11, 11, 6.5], orang: [9, 8, 3.5], gambar: [15.5, 9, 1.3], akun: [12, 8, 3.8] }, KOTAK = { amplop: [[3, 6, 18, 13, 2.5]], lainnya: [[4, 4], [13.5, 4], [4, 13.5], [13.5, 13.5]].map(a => [...a, 6.5, 6.5, 1.8]) };
-export function Ikon({ n, s = 24, c, w = 1.9 }) {
+export const Ikon = memo(function Ikon({ n, s = 24, c, w = 1.9 }) {
   const C = useC(), g = { stroke: c || C.tinta, strokeWidth: w, strokeLinecap: 'round', strokeLinejoin: 'round' };
   return <Svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-hidden>{(KOTAK[n] || []).map((r, i) => <Rect key={i} x={r[0]} y={r[1]} width={r[2]} height={r[3]} rx={r[4]} {...g} />)}{P[n].map(d => <Path key={d} d={d} {...g} />)}{BULAT[n] && <Circle cx={BULAT[n][0]} cy={BULAT[n][1]} r={BULAT[n][2]} {...g} />}</Svg>;
-}
+});
 export const useWarna = w => { const C = useC(); return C.env[w] || C.env.jingga; };
-export function Mini({ w, s = 32 }) { const [a, b] = useWarna(w); return <Svg width={s} height={(s * 28) / 36} viewBox="0 0 36 28" aria-hidden><Rect width="36" height="28" rx="5" fill={a} /><Path d="M2 4l14.200 11.200a3 3 0 0 0 3.600 0L34 4" stroke={b} strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>; }
+export const Mini = memo(function Mini({ w, s = 32 }) { const [a, b] = useWarna(w); return <Svg width={s} height={(s * 28) / 36} viewBox="0 0 36 28" aria-hidden><Rect width="36" height="28" rx="5" fill={a} /><Path d="M2 4l14.200 11.200a3 3 0 0 0 3.600 0L34 4" stroke={b} strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>; });
 
 /* ---------- Tombol ---------- */
 // j: 'utama' | 'lembut' | 'polos' | 'awas'
@@ -89,10 +97,8 @@ export function Dua({ children, gap = 40, bagi = [1, 1], style }) { const L = us
 
 /* ---------- Lembar bawah: untuk mengubah satu hal ---------- */
 export function Lembar({ judul, children }) {
-  const C = useC(), L = useLayar(), { tutup } = useApl(), leaving = useContext(LeaveCtx), v = useSharedValue(0), t = useSharedValue(0), h = useRef(L.h);
-  useEffect(() => { v.value = ke(leaving ? 0 : 1, leaving ? 300 : 420); t.value = leaving ? ke(0, 320) : pegas(1, 22, 200); }, [leaving]);
-  const a = useAnimatedStyle(() => ({ opacity: v.value })), b = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - t.value) * h.current }] }));
-  return <View style={StyleSheet.absoluteFill} role="dialog" aria-modal aria-label={judul}><Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,14,40,0.5)' }, a]}><Pressable accessibilityLabel="Tutup" onPress={() => tutup()} style={{ flex: 1, cursor: 'auto' }} /></Animated.View><View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center' }}><Animated.View style={[{ width: '100%', maxWidth: 560, maxHeight: L.h - 12, backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden' }, b]}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, paddingTop: 16, gap: 16 }}><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Sub s={22} style={{ flex: 1 }}>{judul}</Sub><IkonBtn n="tutup" l="Tutup" onPress={() => tutup()} /></View>{children}</ScrollView></Animated.View></View></View>;
+  const C = useC(), L = useLayar(), { tutup } = useApl();
+  return <View style={StyleSheet.absoluteFill} role="dialog" aria-modal aria-label={judul}><Pudar style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,14,40,0.5)' }]}><Pressable accessibilityLabel="Tutup" onPress={() => tutup()} style={{ flex: 1, cursor: 'auto' }} /></Pudar><View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center' }}><Slide style={{ width: '100%', maxWidth: 560, maxHeight: L.h - 12, backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden' }}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, paddingTop: 16, gap: 16 }}><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Sub s={22} style={{ flex: 1 }}>{judul}</Sub><IkonBtn n="tutup" l="Tutup" onPress={() => tutup()} /></View>{children}</ScrollView></Slide></View></View>;
 }
 
 /* ---------- Pesan singkat ---------- */
@@ -103,4 +109,4 @@ export function Pesan({ m, bawah }) {
   return <View pointerEvents="box-none" style={{ position: 'absolute', left: 14, right: 14, bottom: bawah, alignItems: 'center', zIndex: 90 }}><Animated.View aria-live="polite" pointerEvents={x && x.aksi ? 'auto' : 'none'} style={[{ minHeight: 54, maxWidth: 480, borderRadius: 16, backgroundColor: C.tinta, paddingLeft: 18, paddingRight: x && x.aksi ? 6 : 18, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: 0 }, a]}><T w={6} c={C.bg} lh={1.3} style={{ flexShrink: 1, paddingVertical: 8 }}>{x ? x.t : ''}</T>{x && x.aksi && <Pressable role="button" onPress={() => { x.aksi.f(); v.value = ke(0, 200); setX(null); }} style={{ minHeight: 46, paddingHorizontal: 12, justifyContent: 'center' }}><T w={7} c={C.bg} style={{ textDecorationLine: 'underline' }}>{x.aksi.t}</T></Pressable>}</Animated.View></View>;
 }
 export const ukur = (ref, cb) => { const n = ref && (ref.current || ref); if (n && n.measureInWindow) n.measureInWindow((x, y, w, h) => { if (!w) return cb(null); const q = toLocal(x, y); cb({ x: q[0], y: q[1], w, h }); }); else cb(null); };
-export const Muncul = ({ i = 0, children, ...p }) => <Rise d={60 + i * 55} y={18} ms={520} {...p}>{children}</Rise>;
+export const Muncul = ({ i = 0, children, ...p }) => <Rise d={i * 45} y={14} ms={520} {...p}>{children}</Rise>;
