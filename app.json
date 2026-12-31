@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Bulanan",
+    "slug": "bulanan",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": { "supportsTablet": true },
+    "android": { "adaptiveIcon": { "backgroundColor": "#304B8E", "foregroundImage": "./assets/icon-depan.png" } },
+    "web": { "favicon": "./assets/favicon.png", "bundler": "metro" },
+    "experiments": { "baseUrl": "/bulanan" }
+  }
+}

@@ -1,0 +1,34 @@
+// Tempat semua isi aplikasi. Disimpan di perangkat dulu, lalu (kalau sudah login) disamakan dengan yang online.
+//   S.st    catatan yang sedang dibuka (lihat src/data/uang.js)
+//   S.buku  catatan online yang sedang dibuka: { id, nama, peran, uid }, atau null kalau hanya di perangkat ini
+//   S.set   pengaturan perangkat ini saja: warna, kunci, gerakan
+import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { awal, kosong, rapi } from './data/uang.js';
+
+const K = 'bulanan:', slot = b => K + 'isi:' + (b ? b.id : 'sini'), SET = { warna: 'laut', gelap: false, gerak: 'normal', kunci: null, masuk: false };
+let S = { siap: false, st: awal(), buku: null, set: SET, rusak: false }, timer; const dengar = new Set(), lokal = new Set();
+const pasang = o => { S = { ...S, ...o }; dengar.forEach(f => f()); };
+const baca = async k => { try { return JSON.parse(await AsyncStorage.getItem(k)); } catch { return null; } };
+const tulis = (k, v) => AsyncStorage.setItem(k, JSON.stringify(v)).then(() => S.rusak && pasang({ rusak: false }), () => !S.rusak && pasang({ rusak: true }));
+
+export const useStore = () => useSyncExternalStore(f => (dengar.add(f), () => dengar.delete(f)), () => S, () => S);
+export const ambil = () => S;
+export const simpanSekarang = () => { clearTimeout(timer); timer = 0; return tulis(slot(S.buku), S.st); };
+const nanti = () => { clearTimeout(timer); timer = setTimeout(simpanSekarang, 120); };
+export async function muat() {
+  const [set, buku] = await Promise.all([baca(K + 'set'), baca(K + 'buku')]), st = await baca(slot(buku));
+  pasang({ siap: true, set: { ...SET, ...(set || {}) }, buku: buku || null, st: st ? rapi(st) : awal() });
+}
+// Perubahan dari pengguna: ikut masuk antrean kirim. Hasilnya catatan sebelum diubah, untuk tombol Batalkan.
+export function ubah(fn) { const a = S.st, b = fn(a); if (b === a) return a; pasang({ st: b }); nanti(); lokal.forEach(f => f(a, b)); return a; }
+export function dariServer(fn) { const b = fn(S.st); if (b !== S.st) { pasang({ st: b }); nanti(); } }
+export const padaUbah = f => (lokal.add(f), () => lokal.delete(f));
+export function atur(o) { pasang({ set: { ...S.set, ...o } }); tulis(K + 'set', S.set); }
+// Buka catatan lain. isi: dipakai kalau tempatnya masih kosong.
+export async function buka(buku, isi) { await simpanSekarang(); const st = (!isi && (await baca(slot(buku)))) || null; pasang({ buku, st: isi || (st ? rapi(st) : buku && buku.peran !== 'owner' ? kosong() : awal()) }); await Promise.all([tulis(K + 'buku', buku), simpanSekarang()]); }
+export const gantiBuku = buku => { pasang({ buku }); tulis(K + 'buku', buku); };
+export const isiSini = async () => { const s = await baca(slot(null)); return s ? rapi(s) : awal(); };
+export const buangIsi = b => AsyncStorage.removeItem(slot(b)).catch(() => {});
+if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('pagehide', () => timer && simpanSekarang());

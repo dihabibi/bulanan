@@ -1,0 +1,8 @@
+import { useMemo, useRef, useState } from 'react';
+import { PanResponder, View } from 'react-native';
+import { useC } from '../theme';
+export function Geser({ v, min = 0, max, step = 1, onChange, l }) {
+  const C = useC(), [w, setW] = useState(1), W = useRef(1), x0 = useRef(0), f = useRef(onChange); f.current = onChange;
+  const pan = useMemo(() => { const set = x => f.current(Math.max(min, Math.min(max, min + Math.round(((x / W.current) * (max - min)) / step) * step))); return PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: e => { x0.current = e.nativeEvent.locationX; set(x0.current); }, onPanResponderMove: (_, g) => set(x0.current + g.dx) }); }, [min, max, step]);
+  const p = Math.max(0, Math.min(1, (v - min) / (max - min || 1))) * w; return <View accessible accessibilityRole="adjustable" accessibilityLabel={l} accessibilityValue={{ min, max, now: v }} onAccessibilityAction={e => onChange(Math.max(min, Math.min(max, v + (e.nativeEvent.actionName === 'increment' ? step : -step))))} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} {...pan.panHandlers} onLayout={e => { W.current = e.nativeEvent.layout.width; setW(W.current); }} style={{ height: 36, justifyContent: 'center' }}><View pointerEvents="none" style={{ height: 8, borderRadius: 4, backgroundColor: C.garis }}><View style={{ width: p, height: 8, borderRadius: 4, backgroundColor: C.aksi }} /></View><View pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, Math.min(w - 22, p - 11)), width: 22, height: 22, borderRadius: 11, backgroundColor: C.aksi }} /></View>;
+}

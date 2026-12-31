@@ -1,0 +1,123 @@
+// Hitungan uang. Semuanya fungsi biasa tanpa layar, supaya mudah dites (test/uang.test.mjs).
+//
+// Isi catatan (`st`) berupa lima kumpulan baris, bentuknya sama persis dengan yang disimpan online:
+//   env     { id, n, w, o, simpan?, arsip? }   amplop. w: nama warna, o: urutan, simpan: amplop simpanan
+//   jatah   { id: '2027-01:pokok', b, e, j, x } jatah satu amplop di satu bulan. x: sisa yang dibawa dari bulan sebelumnya
+//   tx      { id, d: '2027-01-12', n, j, e, c, at, oleh? }  uang keluar, atau uang masuk kalau e = '_masuk'. c: cara mencatat
+//   tagihan { id, n, j, e, t, dari }            tagihan rutin, t: tanggal jatuh tempo
+//   bulan   { id: '2027-01', ke: { pokok: 'simpan' | 'bawa' } }  bulan yang sudah ditutup
+export const KIND = ['env', 'jatah', 'tx', 'tagihan', 'bulan'], MASUK = '_masuk';
+export const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+export const WARNA = ['pokok', 'anak', 'pribadi', 'simpan', 'jingga', 'ungu', 'langit'];
+
+/* ---------- Angka dan tanggal ---------- */
+export const angka = n => String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+export const rp = n => (n < 0 ? '-' : '') + 'Rp' + angka(n);
+export const keAngka = t => Math.min(1e12, parseInt(String(t).replace(/\D/g, ''), 10) || 0); // isian "8.500.000"
+const p2 = n => String(n).padStart(2, '0');
+export const tgl = (t = new Date()) => `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+const jadi = d => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1);
+export const bulanDari = d => d.slice(0, 7), hariKe = d => +d.slice(8, 10);
+export const geser = (d, n) => { const t = jadi(d); t.setDate(t.getDate() + n); return tgl(t); };
+export const bulanLain = (b, n) => { const t = new Date(+b.slice(0, 4), +b.slice(5, 7) - 1 + n, 1); return tgl(t).slice(0, 7); };
+export const jumlahHari = b => new Date(+b.slice(0, 4), +b.slice(5, 7), 0).getDate();
+export const namaBulan = (b, tahun) => BULAN[+b.slice(5, 7) - 1] + (tahun ? ' ' + b.slice(0, 4) : '');
+export const namaTgl = d => `${hariKe(d)} ${namaBulan(d)}`;
+export const namaHari = (d, kini) => (d === kini ? 'Hari ini' : d === geser(kini, -1) ? 'Kemarin' : `${HARI[jadi(d).getDay()]}, ${namaTgl(d)}`);
+let urut = 0; export const idBaru = () => Date.now().toString(36) + (urut++ % 1296).toString(36).padStart(2, '0') + Math.random().toString(36).slice(2, 6);
+
+/* ---------- Awal ---------- */
+export const kosong = () => ({ env: {}, jatah: {}, tx: {}, tagihan: {}, bulan: {} });
+export const awal = () => ({ ...kosong(), env: Object.fromEntries([['pokok', 'Pokok'], ['anak', 'Anak'], ['pribadi', 'Pribadi'], ['simpan', 'Simpanan']].map(([id, n], o) => [id, { id, n, w: id, o, ...(id === 'simpan' ? { simpan: true } : {}) }])) });
+export const isiKosong = st => KIND.every(k => k === 'env' || !Object.keys(st[k]).length);
+export const taruh = (st, kind, ...rows) => ({ ...st, [kind]: { ...st[kind], ...Object.fromEntries(rows.map(r => [r.id, r])) } });
+export const buang = (st, kind, ...ids) => { const o = { ...st[kind] }; ids.forEach(i => delete o[i]); return { ...st, [kind]: o }; };
+
+/* ---------- Bulan ---------- */
+export const semuaEnv = st => Object.values(st.env).filter(e => !e.arsip).sort((a, b) => (a.o - b.o) || (a.id < b.id ? -1 : 1));
+export const jatahId = (b, e) => b + ':' + e;
+export const sudahMulai = (st, b) => Object.values(st.jatah).some(j => j.b === b);
+export const bulanAda = st => [...new Set([...Object.values(st.jatah).map(j => j.b), ...Object.values(st.tx).map(t => bulanDari(t.d))])].sort();
+export const bulanJatahSebelum = (st, b) => Object.values(st.jatah).reduce((a, j) => (j.b < b && (!a || j.b > a) ? j.b : a), null);
+// Bulan yang belum dimulai meminjam jatah bulan sebelumnya, tanpa sisa bawaannya. Jadi mencatat tetap bisa kapan saja.
+export function jatahDi(st, b, e) {
+  const j = st.jatah[jatahId(b, e)]; if (j) return j.j + (j.x || 0); if (sudahMulai(st, b)) return 0;
+  const s = bulanJatahSebelum(st, b), q = s && st.jatah[jatahId(s, e)]; return q ? q.j : 0;
+}
+export const txDi = (st, b) => Object.values(st.tx).filter(t => bulanDari(t.d) === b);
+export const terbaru = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.at || 0) - (a.at || 0) || (a.id < b.id ? 1 : -1));
+const tot = l => l.reduce((a, t) => a + t.j, 0);
+
+// Ringkasan satu bulan: yang ditampilkan di beranda.
+export function ringkas(st, b, kini) {
+  const l = txDi(st, b), per = {}; for (const t of l) per[t.e] = (per[t.e] || 0) + t.j;
+  const envs = semuaEnv(st).map(e => {
+    const p = per[e.id] || 0, jatah = jatahDi(st, b, e.id), sisa = e.simpan ? p : jatah - p, lewat = !e.simpan && sisa < 0;
+    return { ...e, pakai: p, jatah, sisa, lewat, isi: Math.max(0, Math.min(1, jatah ? sisa / jatah : e.simpan && p ? 1 : 0)) };
+  });
+  const belanja = envs.filter(e => !e.simpan), sisa = belanja.reduce((a, e) => a + e.sisa, 0), jatah = belanja.reduce((a, e) => a + e.jatah, 0), kb = bulanDari(kini), n = jumlahHari(b);
+  const hari = b === kb ? n - hariKe(kini) + 1 : b > kb ? n : 0; // hari yang tersisa, termasuk hari ini
+  return { b, envs, belanja, sisa, jatah, pakai: jatah - sisa, hari, sehari: hari ? Math.max(0, Math.floor(sisa / hari / 1000) * 1000) : 0, hariIni: tot(l.filter(t => t.d === kini && belanja.some(e => e.id === t.e))), masuk: per[MASUK] || 0, simpan: tot(l.filter(t => envs.some(e => e.simpan && e.id === t.e))), mulai: sudahMulai(st, b), tutup: st.bulan[b] || null };
+}
+// Sisa uang belanja di tiap akhir hari, untuk grafik. sampai: tanggal terakhir yang sudah terjadi.
+export function sisaHarian(st, b, kini) {
+  const envs = semuaEnv(st).filter(e => !e.simpan), ids = new Set(envs.map(e => e.id)), kb = bulanDari(kini), sampai = b < kb ? jumlahHari(b) : b === kb ? hariKe(kini) : 0, tiap = Array(32).fill(0);
+  for (const t of txDi(st, b)) if (ids.has(t.e)) tiap[hariKe(t.d)] += t.j;
+  let s = envs.reduce((a, e) => a + jatahDi(st, b, e.id), 0); const awalnya = s; return { awal: awalnya, l: Array.from({ length: sampai }, (_, i) => (s -= tiap[i + 1])) };
+}
+export const terpakaiSampai = (st, b, h) => { const per = {}; for (const t of txDi(st, b)) if (hariKe(t.d) <= h) per[t.e] = (per[t.e] || 0) + t.j; return per; };
+
+/* ---------- Mulai dan tutup bulan ---------- */
+// Usulan isi bulan baru: amplop, jatah, dan uang masuk memakai bulan sebelumnya.
+export function usulBulan(st, b) {
+  const s = bulanJatahSebelum(st, b), envs = semuaEnv(st), r = s && ringkas(st, s, geser(b + '-01', -1)), gaji = s && st.tx['gaji:' + s];
+  return { dari: s, masuk: gaji ? gaji.j : r ? r.masuk : 0, jatah: Object.fromEntries(envs.map(e => [e.id, (s && st.jatah[jatahId(s, e.id)] || { j: 0 }).j])), sisa: r && !st.bulan[s] && s === bulanLain(b, -1) ? Object.fromEntries(r.belanja.filter(e => e.sisa > 0).map(e => [e.id, e.sisa])) : {} };
+}
+// Menutup bulan b: sisa tiap amplop masuk simpanan, atau dibawa ke jatah bulan berikutnya. ke: { envId: 'simpan' | 'bawa' }
+export function tutupBulan(st, b, ke = {}, at = Date.now()) {
+  const depan = bulanLain(b, 1), r = ringkas(st, b, depan + '-01'), simpanan = semuaEnv(st).find(e => e.simpan), k = {}; let n = st;
+  for (const e of r.belanja) {
+    if (e.sisa <= 0) continue; k[e.id] = ke[e.id] === 'bawa' || !simpanan ? 'bawa' : 'simpan';
+    if (k[e.id] === 'simpan') n = taruh(n, 'tx', { id: `sisa:${b}:${e.id}`, d: `${b}-${p2(jumlahHari(b))}`, n: `Sisa ${e.n} ${namaBulan(b)}`, j: e.sisa, e: simpanan.id, c: 'tutup', at });
+    else { n = pastiMulai(n, depan); const id = jatahId(depan, e.id); n = taruh(n, 'jatah', { ...(n.jatah[id] || { id, b: depan, e: e.id, j: 0 }), x: e.sisa }); }
+  }
+  return taruh(n, 'bulan', { id: b, ke: k, at });
+}
+export function bukaBulan(st, b) { // membatalkan tutupBulan
+  const t = st.bulan[b]; if (!t) return st; const depan = bulanLain(b, 1); let n = buang(st, 'tx', ...Object.keys(st.tx).filter(id => id.startsWith(`sisa:${b}:`)));
+  for (const [e, k] of Object.entries(t.ke || {})) { const j = n.jatah[jatahId(depan, e)]; if (k === 'bawa' && j) n = taruh(n, 'jatah', { ...j, x: 0 }); } return buang(n, 'bulan', b);
+}
+// jatah: { envId: rupiah }. Sisa bawaan yang sudah ada tidak ikut berubah.
+export function mulaiBulan(st, b, { masuk, jatah, at = Date.now() }) {
+  let n = st; if (masuk > 0) n = taruh(n, 'tx', { ...(n.tx['gaji:' + b] || { at, d: b + '-01' }), id: 'gaji:' + b, n: 'Uang masuk', j: masuk, e: MASUK, c: 'gaji' }); else if (n.tx['gaji:' + b]) n = buang(n, 'tx', 'gaji:' + b);
+  return taruh(n, 'jatah', ...semuaEnv(st).map(e => ({ id: jatahId(b, e.id), b, e: e.id, j: Math.round(jatah[e.id] || 0), x: (st.jatah[jatahId(b, e.id)] || {}).x || 0 })));
+}
+// Jatah bulan ini harus sudah berupa baris sendiri sebelum diubah satu-satu.
+export const pastiMulai = (st, b) => { if (sudahMulai(st, b)) return st; const u = usulBulan(st, b); return mulaiBulan(st, b, { masuk: 0, jatah: u.jatah }); };
+export function pindahJatah(st, b, dari, ke, j) {
+  const s = pastiMulai(st, b), a = s.jatah[jatahId(b, dari)] || { id: jatahId(b, dari), b, e: dari, j: 0, x: 0 }, z = s.jatah[jatahId(b, ke)] || { id: jatahId(b, ke), b, e: ke, j: 0, x: 0 };
+  return taruh(s, 'jatah', { ...a, j: a.j - j }, { ...z, j: z.j + j }); // jatah boleh minus kalau yang dipindah termasuk sisa bawaan
+}
+// Pembagian awal sebelum pengguna mengatur sendiri. Dibulatkan ke 50 ribu, selisihnya masuk amplop pertama.
+export function bagiOtomatis(st, masuk) {
+  const l = semuaEnv(st), W = { pokok: 50, anak: 20, pribadi: 15, simpan: 15 }, w = l.map(e => W[e.id] || 10), s = w.reduce((a, b) => a + b, 0) || 1, o = {};
+  l.forEach((e, i) => { o[e.id] = Math.floor((masuk * w[i]) / s / 50000) * 50000; }); if (l.length) o[l[0].id] += masuk - tot(Object.values(o).map(j => ({ j }))); return o;
+}
+
+/* ---------- Tagihan rutin ---------- */
+export const tagihanTx = (id, b) => `tgh:${id}:${b}`;
+export const daftarTagihan = (st, b) => Object.values(st.tagihan).filter(t => !t.dari || t.dari <= b).map(t => ({ ...t, lunas: !!st.tx[tagihanTx(t.id, b)], d: `${b}-${p2(Math.min(t.t, jumlahHari(b)))}` })).sort((a, c) => (a.d < c.d ? -1 : a.d > c.d ? 1 : a.n < c.n ? -1 : 1));
+export const bayar = (st, t, b, kini) => (st.tx[tagihanTx(t.id, b)] ? buang(st, 'tx', tagihanTx(t.id, b)) : taruh(st, 'tx', { id: tagihanTx(t.id, b), d: b === bulanDari(kini) ? kini : t.d, n: t.n, j: t.j, e: t.e, c: 'tagihan', at: Date.now() }));
+
+/* ---------- Bentuk data ---------- */
+// Yang boleh mencatat bisa mengirim data berbentuk apa saja lewat API, dan cadangan bisa saja sudah diubah tangan.
+const str = (x, n = 80) => (typeof x === 'string' ? x.slice(0, n) : ''), num = x => (Number.isFinite(x) ? Math.round(Math.max(-1e12, Math.min(1e12, x))) : 0), hari = d => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d || ''), bln = b => /^\d{4}-(0[1-9]|1[0-2])$/.test(b || '');
+export const RAPI = {
+  env: (id, d) => ({ id, n: str(d.n, 24) || 'Amplop', w: WARNA.includes(d.w) ? d.w : 'jingga', o: num(d.o), ...(d.simpan ? { simpan: true } : {}), ...(d.arsip ? { arsip: true } : {}) }),
+  jatah: (id, d) => (bln(d.b) && str(d.e) && id === jatahId(d.b, d.e) ? { id, b: d.b, e: str(d.e), j: num(d.j), x: num(d.x) } : null),
+  tx: (id, d) => (hari(d.d) && str(d.e) ? { id, d: d.d, n: str(d.n) || 'Tanpa nama', j: Math.max(0, num(d.j)), e: str(d.e), c: str(d.c, 12), at: num(d.at), ...(d.oleh ? { oleh: str(d.oleh, 60) } : {}) } : null),
+  tagihan: (id, d) => (str(d.e) ? { id, n: str(d.n) || 'Tagihan', j: Math.max(0, num(d.j)), e: str(d.e), t: Math.max(1, Math.min(31, num(d.t) || 1)), dari: bln(d.dari) ? d.dari : null } : null),
+  bulan: (id, d) => (bln(id) ? { id, ke: d.ke && typeof d.ke === 'object' ? d.ke : {}, at: num(d.at) } : null),
+};
+export const rapi = s => { const o = kosong(); for (const k of KIND) for (const [id, d] of Object.entries((s && s[k]) || {})) { const r = d && typeof d === 'object' && RAPI[k](id, d); if (r) o[k][id] = r; } return o; };
+export const bacaCadangan = t => { let o; try { o = JSON.parse(t); } catch { return null; } if (!o || o.app !== 'bulanan' || !o.data) return null; const s = rapi(o.data); return Object.keys(s.env).length ? s : null; };
