@@ -68,3 +68,6 @@ test('cadangan yang diubah tangan tidak merusak layar', () => {
   assert.equal(U.bacaCadangan('{'), null); assert.equal(U.bacaCadangan('{"app":"trah","data":{}}'), null);
   const s = U.bacaCadangan(JSON.stringify({ app: 'bulanan', data: { env: { a: { n: 5, w: 'x' } }, tx: { t: { d: '2027-13-01', e: 'a' }, u: { d: '2027-01-01', e: 'a', j: '9', n: null } }, jatah: { x: { b: '2027-01', e: 'a' } } } })); assert.equal(s.env.a.n, 'Amplop'); assert.deepEqual(Object.keys(s.tx), ['u']); assert.equal(s.tx.u.j, 0); assert.deepEqual(s.jatah, {});
 });
+test('persen amplop selalu ada dan jumlahnya 100', () => {
+  assert.deepEqual(U.persen([2600000, 600000, 400000, 0]), ['72%', '17%', '11%', '0%']); assert.deepEqual(U.persen([1, 1, 1]), ['34%', '33%', '33%']); assert.deepEqual(U.persen([0, 0]), ['0%', '0%']); assert.deepEqual(U.persen([999, 1]), ['100%', '<1%']);
+});

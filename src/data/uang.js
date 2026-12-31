@@ -104,6 +104,14 @@ export function bagiOtomatis(st, masuk) {
   l.forEach((e, i) => { o[e.id] = Math.floor((masuk * w[i]) / s / 50000) * 50000; }); if (l.length) o[l[0].id] += masuk - tot(Object.values(o).map(j => ({ j }))); return o;
 }
 
+// Persen tiap amplop, dibulatkan supaya jumlahnya selalu pas 100. Yang ada isinya tapi di bawah 1 persen ditulis <1%.
+export function persen(l) {
+  const s = l.reduce((a, b) => a + b, 0); if (!(s > 0)) return l.map(() => '0%');
+  const p = l.map(x => (x / s) * 100), o = p.map(Math.floor), kurang = 100 - o.reduce((a, b) => a + b, 0);
+  p.map((x, i) => [x - o[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, kurang).forEach(([, i]) => { o[i]++; });
+  return o.map((x, i) => (x || !l[i] ? `${x}%` : '<1%'));
+}
+
 /* ---------- Tagihan rutin ---------- */
 export const tagihanTx = (id, b) => `tgh:${id}:${b}`;
 export const daftarTagihan = (st, b) => Object.values(st.tagihan).filter(t => !t.dari || t.dari <= b).map(t => ({ ...t, lunas: !!st.tx[tagihanTx(t.id, b)], d: `${b}-${p2(Math.min(t.t, jumlahHari(b)))}` })).sort((a, c) => (a.d < c.d ? -1 : a.d > c.d ? 1 : a.n < c.n ? -1 : 1));

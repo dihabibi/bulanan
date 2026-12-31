@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { bagiOtomatis, bulanDari, bulanLain, jatahId, mulaiBulan, namaBulan, ringkas, rp, semuaEnv, sudahMulai, tutupBulan, usulBulan } from '../data/uang.js';
+import { bagiOtomatis, bulanDari, bulanLain, jatahId, mulaiBulan, namaBulan, persen, ringkas, rp, semuaEnv, sudahMulai, tutupBulan, usulBulan } from '../data/uang.js';
 import { ambil, ubah, useStore } from '../store';
 import { useC } from '../theme';
 import { Amplop } from '../ui/amplop';
@@ -13,13 +13,14 @@ export default function Bagi() {
   const [masuk, setMasuk] = useState(() => (mulai ? ringkas(st, b, kini).masuk : usulBulan(st, b).masuk)), [jatah, setJatah] = useState(() => (mulai ? Object.fromEntries(envs.map(e => [e.id, (st.jatah[jatahId(b, e.id)] || { j: 0 }).j])) : usulBulan(st, b).jatah)), [sendiri, setSendiri] = useState(mulai || Object.values(jatah).some(Boolean));
   const gaji = st.tx['gaji:' + b], lain = mulai ? ringkas(st, b, kini).masuk - (gaji ? gaji.j : 0) : 0, J = id => jatah[id] || 0, total = envs.reduce((a, e) => a + J(e.id), 0), sisa = masuk - total, maks = Math.max(1000000, Math.ceil(Math.max(masuk, total) / 500000) * 500000);
   const ganti = (id, v) => { setSendiri(true); setJatah(x => ({ ...x, [id]: Math.max(0, v) })); }, gantiMasuk = v => { setMasuk(v); if (!sendiri) setJatah(bagiOtomatis(st, v)); };
+  const [lebar, setLebar] = useState(0), pr = persen(envs.map(e => J(e.id)));
   const simpan = () => { ubah(s => mulaiBulan(s, b, { masuk: Math.max(0, masuk - lain), jatah })); tutup(); pesan({ t: mulai ? 'Jatah disimpan' : `${namaBulan(b)} dimulai` }); };
   return (
     <Gulir><Kembali /><Dua>
       <><Judul>Bagi uang {namaBulan(b)}</Judul><IsianUang label="Uang masuk bulan ini" v={masuk} onChange={gantiMasuk} s={28} style={{ minHeight: 64 }} autoFocus={!masuk} />{lain > 0 && <T s={15} k>Termasuk {rp(lain)} yang kamu catat sendiri di Riwayat.</T>}
-        {total > 0 && <View style={{ flexDirection: 'row', gap: 2, height: 28 }} aria-hidden>{envs.filter(e => J(e.id) > 0).map(e => <View key={e.id} style={{ flex: J(e.id), minWidth: 4, borderRadius: 4, backgroundColor: (C.env[e.w] || C.env.jingga)[0], justifyContent: 'center', paddingLeft: 8, overflow: 'hidden' }}>{J(e.id) / total > 0.115 && <T s={14} w={6} lh={1.1} c={C.at} numberOfLines={1}>{Math.round((J(e.id) / total) * 100)}%</T>}</View>)}</View>}
+        {total > 0 && <View onLayout={e => setLebar(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', gap: 2, height: 28 }} aria-hidden>{envs.map((e, i) => J(e.id) > 0 && <View key={e.id} style={{ flex: J(e.id), minWidth: 4, borderRadius: 4, backgroundColor: (C.env[e.w] || C.env.jingga)[0], alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{(J(e.id) / total) * lebar >= 30 && <T s={14} w={6} lh={1.1} c={C.at} numberOfLines={1}>{pr[i]}</T>}</View>)}</View>}
         {masuk > 0 && (sisa === 0 ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Ikon n="cek" s={20} /><T w={6}>Semua uang sudah punya amplop.</T></View> : <T w={6} c={sisa < 0 ? C.awas : C.tinta}>{sisa > 0 ? `${rp(sisa)} belum masuk amplop mana pun.` : `Kelebihan ${rp(-sisa)}. Kurangi salah satu amplop.`}</T>)}</>
-      <>{envs.map((e, i) => <Muncul key={e.id} i={i}><Kartu style={{ paddingTop: 12, paddingBottom: 6, paddingRight: 12 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>{L.iw > 350 && <Mini w={e.w} s={34} />}<View style={{ flex: 1, minWidth: 0 }}><T s={15} k lh={1.25} numberOfLines={1}>{e.n}</T><T w={7} s={20} numberOfLines={1}>{rp(J(e.id))}</T></View><Stepper l={e.n} onMin={() => ganti(e.id, J(e.id) - 50000)} onPlus={() => ganti(e.id, J(e.id) + 50000)} /></View><Geser l={`Jatah ${e.n}`} max={maks} step={50000} v={Math.min(maks, J(e.id))} onChange={v => ganti(e.id, v)} /></Kartu></Muncul>)}
+      <>{envs.map((e, i) => <Muncul key={e.id} i={i}><Kartu style={{ paddingTop: 12, paddingBottom: 6, paddingRight: 12 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>{L.iw > 350 && <Mini w={e.w} s={34} />}<View style={{ flex: 1, minWidth: 0 }}><View style={{ flexDirection: 'row', gap: 8 }}><T s={15} k lh={1.25} numberOfLines={1} style={{ flexShrink: 1 }}>{e.n}</T>{total > 0 && <T s={15} w={6} lh={1.25}>{pr[i]}</T>}</View><T w={7} s={20} numberOfLines={1}>{rp(J(e.id))}</T></View><Stepper l={e.n} onMin={() => ganti(e.id, J(e.id) - 50000)} onPlus={() => ganti(e.id, J(e.id) + 50000)} /></View><Geser l={`Jatah ${e.n}`} max={maks} step={50000} v={Math.min(maks, J(e.id))} onChange={v => ganti(e.id, v)} /></Kartu></Muncul>)}
         <Tombol j="polos" ikon="tambah" t="Tambah amplop" style={{ minHeight: 48 }} onPress={() => buka('ubahamplop')} /><Tombol t={mulai ? 'Simpan' : `Mulai ${namaBulan(b)}`} off={!total && !masuk} onPress={simpan} /></>
     </Dua></Gulir>
   );
