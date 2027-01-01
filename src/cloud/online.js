@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { isiKosong, KIND, kosong, MASUK, semuaEnv } from '../data/uang.js';
+import { CEKLIS, isiKosong, KIND, kosong, MASUK, semuaEnv, semuaTx } from '../data/uang.js';
 import { ambil, atur, buangIsi, buka, dariServer, gantiBuku, isiSini, padaUbah, ubah } from '../store';
 import { buatApi, buatClient } from './core';
 import { createSync } from './sync';
@@ -41,20 +41,21 @@ async function cek(lempar) {
   if (!n) { berhenti(true); await buka(null); await buangIsi(b); bilang({ t: b.peran === 'owner' ? 'Catatan online ini sudah dihapus.' : `Kamu tidak punya akses lagi ke catatan ${b.nama}.` }); if (l.some(x => x.peran === 'owner')) await punyaku(); return l; }
   if (JSON.stringify(n) !== JSON.stringify(b)) { gantiBuku(n); if (mesin && n.peran !== 'owner') mesin.penuh(); } if (n.peran === 'owner') izin(); return l;
 }
+const SUDAH = '_ceklis1'; // tanda bahwa ceklis sudah pernah ditutup dari orang lain. Catatan yang dibuat sebelum ada ceklis ditutup sekali, selanjutnya terserah pemilik.
 async function izin() {
   const b = ambil().buku; if (!b || b.peran !== 'owner' || !N.sesi) return;
   try {
     const [minta, orang, sembunyi] = await Promise.all([api.permintaan(b.id), api.orang(b.id), api.sembunyi(b.id)]); if (ambil().buku?.id !== b.id) return;
-    const baru = minta.filter(r => !kenal.has(r.id)); minta.forEach(r => kenal.add(r.id)); pasang({ minta, orang, sembunyi }); if (baru.length) bilang({ t: baru.length > 1 ? `${baru.length} orang minta akses ke catatanmu` : `${baru[0].name} minta akses ke catatanmu`, lihat: 'bagikan' });
+    const baru = minta.filter(r => !kenal.has(r.id)); minta.forEach(r => kenal.add(r.id)); pasang({ minta, orang, sembunyi }); if (!sembunyi.includes(SUDAH)) net.aturSembunyi([...new Set([...sembunyi, CEKLIS, SUDAH])]); if (baru.length) bilang({ t: baru.length > 1 ? `${baru.length} orang minta akses ke catatanmu` : `${baru[0].name} minta akses ke catatanmu`, lihat: 'bagikan' });
   } catch { /* dicek lagi nanti */ }
 }
 
 /* ---------- Setelah masuk ---------- */
 async function punyaku() { // buka catatan sendiri, atau buatkan kalau belum ada
   const u = N.sesi; if (!u) return false; let l = await cek(true); const S = ambil(), punya = l.find(x => x.peran === 'owner');
-  if (punya) { if (!S.buku && !isiKosong(S.st)) { pasang({ tanya: { n: Object.keys(S.st.tx).length } }); return false; } await buka(punya); await nyalakan(); return true; }
+  if (punya) { if (!S.buku && !isiKosong(S.st)) { pasang({ tanya: { n: semuaTx(S.st).length + Object.keys(S.st.tagihan).length } }); return false; } await buka(punya); await nyalakan(); return true; }
   const st = S.buku ? await isiSini() : S.st, id = await api.buat(u.nama.split(' ').slice(0, 3).join(' ')); // semua amplop pribadi tertutup sejak awal, pemilik yang membukanya
-  await api.aturSembunyi(id, [MASUK, ...semuaEnv(st).filter(e => e.id === 'pribadi').map(e => e.id)]); l = await api.buku(); pasang({ buku: l }); await buka(l.find(x => x.id === id), st); buangIsi(null); await nyalakan(true); return true;
+  await api.aturSembunyi(id, [MASUK, CEKLIS, SUDAH, ...semuaEnv(st).filter(e => e.id === 'pribadi').map(e => e.id)]); l = await api.buku(); pasang({ buku: l }); await buka(l.find(x => x.id === id), st); buangIsi(null); await nyalakan(true); return true;
 }
 // Menyiapkan catatan online sampai berhasil. Dulu kegagalannya diam saja, jadi pengguna yang sudah masuk disuruh masuk lagi.
 let kerja = null, ulang, kali = 0;

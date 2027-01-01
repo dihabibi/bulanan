@@ -4,9 +4,9 @@
 //   env     { id, n, w, o, arsip? }            amplop. w: nama warna, o: urutan
 //   jatah   { id: '2027-01:pokok', b, e, j, x } jatah satu amplop di satu bulan. x: sisa yang dibawa dari bulan sebelumnya
 //   tx      { id, d: '2027-01-12', n, j, e, c, at, oleh? }  uang keluar, atau uang masuk kalau e = '_masuk'. c: cara mencatat
-//   tagihan { id, n, j, e, t, dari }            tagihan rutin, t: tanggal jatuh tempo
+//   tagihan { id, n, j, e, t, dari, g, s, k, o }  ceklis bulanan, lihat ceklis.js
 //   bulan   { id: '2027-01', ke: { pokok: 'simpan' | 'bawa' } }  bulan yang sudah ditutup
-export const KIND = ['env', 'jatah', 'tx', 'tagihan', 'bulan'], MASUK = '_masuk';
+export const KIND = ['env', 'jatah', 'tx', 'tagihan', 'bulan'], MASUK = '_masuk', CEKLIS = '_ceklis';
 export const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 export const WARNA = ['pokok', 'anak', 'pribadi', 'simpan', 'jingga', 'ungu', 'langit'];
 
@@ -45,8 +45,10 @@ export function jatahDi(st, b, e) {
   const s = bulanJatahSebelum(st, b), q = s && st.jatah[jatahId(s, e)]; return q ? q.j : 0;
 }
 const perBulan = new WeakMap(); // st.tx tidak pernah diubah di tempat, jadi hasilnya bisa diingat
+// Centang ceklis yang bukan pengeluaran tidak pernah ikut dihitung atau ditampilkan sebagai catatan.
+export const semuaTx = st => Object.values(st.tx).filter(t => t.e !== CEKLIS);
 export function txDi(st, b) {
-  let m = perBulan.get(st.tx); if (!m) { m = new Map(); for (const t of Object.values(st.tx)) { const k = bulanDari(t.d), l = m.get(k); if (l) l.push(t); else m.set(k, [t]); } perBulan.set(st.tx, m); } return m.get(b) || [];
+  let m = perBulan.get(st.tx); if (!m) { m = new Map(); for (const t of Object.values(st.tx)) { if (t.e === CEKLIS) continue; const k = bulanDari(t.d), l = m.get(k); if (l) l.push(t); else m.set(k, [t]); } perBulan.set(st.tx, m); } return m.get(b) || [];
 }
 export const terbaru = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.at || 0) - (a.at || 0) || (a.id < b.id ? 1 : -1));
 const tot = l => l.reduce((a, t) => a + t.j, 0);
@@ -138,20 +140,17 @@ export function persen(l) {
   return o.map((x, i) => (x || !l[i] ? `${x}%` : '<1%'));
 }
 
-/* ---------- Tagihan rutin ---------- */
 export const tagihanTx = (id, b) => `tgh:${id}:${b}`;
-export const daftarTagihan = (st, b) => Object.values(st.tagihan).filter(t => !t.dari || t.dari <= b).map(t => ({ ...t, lunas: !!st.tx[tagihanTx(t.id, b)], d: `${b}-${p2(Math.min(t.t, jumlahHari(b)))}` })).sort((a, c) => (a.d < c.d ? -1 : a.d > c.d ? 1 : a.n < c.n ? -1 : 1));
-export const bayar = (st, t, b, kini) => (st.tx[tagihanTx(t.id, b)] ? buang(st, 'tx', tagihanTx(t.id, b)) : taruh(st, 'tx', { id: tagihanTx(t.id, b), d: b === bulanDari(kini) ? kini : t.d, n: t.n, j: t.j, e: t.e, c: 'tagihan', at: Date.now() }));
 
 /* ---------- Bentuk data ---------- */
 // Yang boleh mencatat bisa mengirim data berbentuk apa saja lewat API, dan cadangan bisa saja sudah diubah tangan.
-const str = (x, n = 80) => (typeof x === 'string' ? x.slice(0, n) : ''), num = x => (Number.isFinite(x) ? Math.round(Math.max(-1e12, Math.min(1e12, x))) : 0), hari = d => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d || ''), bln = b => /^\d{4}-(0[1-9]|1[0-2])$/.test(b || '');
+const str = (x, n = 80) => (typeof x === 'string' ? x.slice(0, n) : ''), num = x => (Number.isFinite(x) ? Math.round(Math.max(-1e12, Math.min(1e12, x))) : 0), jam = x => (Number.isFinite(x) && x > 0 && x < 1e14 ? Math.round(x) : 0), hari = d => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d || ''), bln = b => /^\d{4}-(0[1-9]|1[0-2])$/.test(b || '');
 export const RAPI = {
   env: (id, d) => ({ id, n: str(d.n, 24) || 'Amplop', w: WARNA.includes(d.w) ? d.w : 'jingga', o: num(d.o), ...(d.arsip ? { arsip: true } : {}) }),
   jatah: (id, d) => (bln(d.b) && str(d.e) && id === jatahId(d.b, d.e) ? { id, b: d.b, e: str(d.e), j: num(d.j), x: num(d.x) } : null),
-  tx: (id, d) => (hari(d.d) && str(d.e) ? { id, d: d.d, n: str(d.n) || 'Tanpa nama', j: Math.max(0, num(d.j)), e: str(d.e), c: str(d.c, 12), at: num(d.at), ...(d.oleh ? { oleh: str(d.oleh, 60) } : {}) } : null),
-  tagihan: (id, d) => (str(d.e) ? { id, n: str(d.n) || 'Tagihan', j: Math.max(0, num(d.j)), e: str(d.e), t: Math.max(1, Math.min(31, num(d.t) || 1)), dari: bln(d.dari) ? d.dari : null } : null),
-  bulan: (id, d) => (bln(id) ? { id, ke: d.ke && typeof d.ke === 'object' ? d.ke : {}, at: num(d.at) } : null),
+  tx: (id, d) => (hari(d.d) && str(d.e) ? { id, d: d.d, n: str(d.n) || 'Tanpa nama', j: Math.max(0, num(d.j)), e: str(d.e), c: str(d.c, 12), at: jam(d.at), ...(d.oleh ? { oleh: str(d.oleh, 60) } : {}) } : null),
+  tagihan: (id, d) => (str(d.e) ? { id, n: str(d.n) || 'Tagihan', j: Math.max(0, num(d.j)), e: str(d.e), t: Math.max(0, Math.min(31, num(d.t))), dari: bln(d.dari) ? d.dari : null, g: str(d.g, 40), s: str(d.s, 40), k: str(d.k, 160), o: num(d.o) } : null),
+  bulan: (id, d) => (bln(id) ? { id, ke: d.ke && typeof d.ke === 'object' ? d.ke : {}, at: jam(d.at) } : null),
 };
 // Dulu Simpanan dan Pribadi dua amplop. Kalau Simpanan belum pernah dipakai mencatat, keduanya disatukan. Kalau sudah, ia jadi amplop biasa.
 function satukan(s) {

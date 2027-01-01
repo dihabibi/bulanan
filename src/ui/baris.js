@@ -6,7 +6,7 @@ import { useC } from '../theme';
 import { useStore } from '../store';
 import { Garis, Ikon, Mini, PilihAmplop, Press, Rise, T, useApl } from './kit';
 
-export const CARA = { tulis: 'ditulis', suara: 'lewat suara', foto: 'foto nota', tagihan: 'tagihan rutin', gaji: 'uang masuk', tutup: 'dari tutup bulan' };
+export const CARA = { tulis: 'ditulis', suara: 'lewat suara', foto: 'foto nota', tagihan: 'dari ceklis', gaji: 'uang masuk', tutup: 'dari tutup bulan' };
 export function BarisTx({ t, tgl, akhir, i = 0 }) {
   const { st } = useStore(), { buka, bisaUbah, kini } = useApl(), C = useC(), e = st.env[t.e], masuk = t.e === MASUK, ket = [tgl ? (t.d === kini ? 'Hari ini' : namaTgl(t.d)) : masuk ? 'Uang masuk' : e ? e.n : 'Amplop lama', t.oleh ? 'oleh ' + t.oleh : t.c === 'gaji' ? null : CARA[t.c]].filter(Boolean).join(', ');
   const isi = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: akhir ? 0 : 1, borderBottomColor: C.garis }}>{masuk ? <View style={{ width: 32, height: 25, alignItems: 'center', justifyContent: 'center' }}><Ikon n="simpan" s={24} /></View> : <Mini w={e ? e.w : 'jingga'} />}<View style={{ flex: 1, minWidth: 0 }}><T w={6} lh={1.25} numberOfLines={1}>{t.n}</T><T s={14} k lh={1.3} numberOfLines={1}>{ket}</T></View><T w={7}>{masuk ? '+' : ''}{angka(t.j)}</T></View>;

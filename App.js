@@ -19,7 +19,7 @@ import Rekap from './src/screens/Rekap';
 import Lainnya, { Akun, Cadangan, Warna } from './src/screens/Lainnya';
 import SatuAmplop, { Isi, Pindah, UbahAmplop } from './src/screens/SatuAmplop';
 import Bagi, { BulanBaru, Tutup } from './src/screens/Bagi';
-import Tagihan, { UbahTagihan } from './src/screens/Tagihan';
+import Ceklis, { TempelCeklis, UbahCeklis } from './src/screens/Ceklis';
 import Bagikan, { UbahOrang } from './src/screens/Bagikan';
 import Foto, { HasilNota } from './src/screens/Foto';
 import Suara from './src/screens/Suara';
@@ -27,11 +27,11 @@ import Kunci, { Terkunci } from './src/screens/Kunci';
 import { Ajakan, Gabung, Masuk } from './src/screens/Awal';
 
 // Halaman penuh, dan lembar bawah (punya judul)
-const HALAMAN = { bagi: Bagi, bulanbaru: BulanBaru, tutup: Tutup, amplop: SatuAmplop, ubahamplop: UbahAmplop, tagihan: Tagihan, bagikan: Bagikan, foto: Foto, hasilnota: HasilNota, suara: Suara, akun: Akun, warna: Warna, cadangan: Cadangan, kunci: Kunci };
+const HALAMAN = { bagi: Bagi, bulanbaru: BulanBaru, tutup: Tutup, amplop: SatuAmplop, ubahamplop: UbahAmplop, tempelceklis: TempelCeklis, bagikan: Bagikan, foto: Foto, hasilnota: HasilNota, suara: Suara, akun: Akun, warna: Warna, cadangan: Cadangan, kunci: Kunci };
 for (const k in HALAMAN) HALAMAN[k] = memo(HALAMAN[k]); // hanya digambar ulang kalau isinya memang berubah
-const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], isi: [Isi, 'Ubah isi amplop'], pindah: [Pindah, 'Pindahkan jatah'], ubahtagihan: [UbahTagihan, 'Tagihan rutin'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
+const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], isi: [Isi, 'Ubah isi amplop'], pindah: [Pindah, 'Pindahkan jatah'], ubahceklis: [UbahCeklis, 'Ceklis bulanan'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
 for (const k in LEMBAR) LEMBAR[k][0] = memo(LEMBAR[k][0]);
-const TAB = [['beranda', 'amplop', 'Beranda', Beranda], ['riwayat', 'riwayat', 'Riwayat', Riwayat], ['rekap', 'rekap', 'Rekap', Rekap], ['lainnya', 'lainnya', 'Lainnya', Lainnya]].map(t => [...t.slice(0, 3), memo(t[3])]);
+const TAB = [['beranda', 'amplop', 'Beranda', Beranda], ['ceklis', 'ceklis', 'Ceklis', Ceklis], ['riwayat', 'riwayat', 'Riwayat', Riwayat], ['rekap', 'rekap', 'Rekap', Rekap], ['lainnya', 'lainnya', 'Lainnya', Lainnya]].map(t => [...t.slice(0, 3), memo(t[3])]);
 function PesanSingkat({ bawah }) { return <Pesan m={useSumber(PESAN)} bawah={bawah} />; }
 const tenang = web && typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -49,7 +49,7 @@ function Tema() {
 }
 
 function Menu({ L, tab, ke, alas, titik }) { // bilah bawah di HP, bilah samping di tablet dan HP miring
-  const C = useC(), isi = TAB.map(([k, i, t]) => { const on = k === tab; return <Pressable key={k} role="tab" aria-selected={on} accessibilityLabel={titik === k ? `${t}, ada yang baru` : t} onPress={() => ke(k)} style={{ flex: L.rel ? undefined : 1, width: L.rel ? 76 : undefined, minHeight: L.pendek ? 58 : 58, alignItems: 'center', justifyContent: 'center', gap: 2 }}><View style={{ width: 52, height: 30, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.lembut : 'transparent' }}><Ikon n={i} s={23} c={on ? C.tinta : C.pudar} />{titik === k && !on && <Beat style={{ position: 'absolute', top: 1, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: C.awas }} />}</View><T w={on ? 7 : 5} s={14} lh={1.2} c={on ? C.tinta : C.pudar}>{t}</T></Pressable>; });
+  const C = useC(), isi = TAB.map(([k, i, t]) => { const on = k === tab; return <Pressable key={k} role="tab" aria-selected={on} accessibilityLabel={titik === k ? `${t}, ada yang baru` : t} onPress={() => ke(k)} style={{ flex: L.rel ? undefined : 1, width: L.rel ? 76 : undefined, minHeight: L.pendek ? 56 : 58, alignItems: 'center', justifyContent: 'center', gap: 2 }}><View style={{ width: 52, height: 30, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.lembut : 'transparent' }}><Ikon n={i} s={23} c={on ? C.tinta : C.pudar} />{titik === k && !on && <Beat style={{ position: 'absolute', top: 1, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: C.awas }} />}</View><T w={on ? 7 : 5} s={14} lh={1.2} c={on ? C.tinta : C.pudar}>{t}</T></Pressable>; });
   return L.rel ? <View role="tablist" aria-label="Menu" style={{ width: L.relW, backgroundColor: C.kertas, alignItems: 'center', paddingTop: L.pendek ? 6 : 24, gap: L.pendek ? 0 : 8 }}>{!L.pendek && <View style={{ marginBottom: 16 }}><Mini w="pokok" s={40} /></View>}{isi}</View> : <View role="tablist" aria-label="Menu" style={{ flexDirection: 'row', paddingHorizontal: 8, paddingTop: 4, paddingBottom: Math.max(6, alas), backgroundColor: C.kertas }}>{isi}</View>;
 }
 

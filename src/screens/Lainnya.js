@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { daftarTagihan, bulanDari, namaBulan, ringkas } from '../data/uang.js';
+import { bulanDari, namaBulan, ringkas } from '../data/uang.js';
 import { api, net, useNet } from '../cloud/online';
 import { atur, useStore } from '../store';
 import { PALET, useC } from '../theme';
@@ -12,8 +12,8 @@ const Isi = ({ ikon, t, k, children }) => <View style={{ minHeight: 68, flexDire
 const Menu = ({ on, ...p }) => <Pressable role="button" accessibilityLabel={`${p.t}. ${p.k}`} onPress={on}><Isi {...p}><Ikon n="kanan" s={18} /></Isi></Pressable>;
 export const STATUS = { sinkron: 'Tersimpan online', mengirim: 'Menyimpan', offline: 'Tanpa internet, disimpan di HP dulu', gagal: 'Belum tersimpan online', '': 'Menyambungkan' };
 export default function Lainnya() {
-  const { st, buku, set } = useStore(), N = useNet(), { b, kini, buka, peran } = useApl(), punya = peran === 'semua', tg = daftarTagihan(st, b).filter(t => !t.lunas).length, R = ringkas(st, b, kini), habis = b < bulanDari(kini);
-  const kiri = [punya && ['bagi', 'amplop', `Bagi uang ${namaBulan(b)}`, 'Atur jatah tiap amplop'], ['tagihan', 'kalender', 'Tagihan rutin', tg ? `${tg} belum dibayar` : 'Tidak ada yang menunggu'], punya && ['bagikan', 'orang', 'Bagikan catatan', N.minta.length ? `${N.minta.length} permintaan baru` : N.orang.length ? `${N.orang.length} orang punya akses` : 'Orang lain minta izin dulu'], punya && habis && !R.tutup && R.jatah > 0 && ['tutup', 'simpan', `Tutup ${namaBulan(b)}`, 'Pindahkan sisa ke simpanan']].filter(Boolean);
+  const { st, buku, set } = useStore(), N = useNet(), { b, kini, buka, peran } = useApl(), punya = peran === 'semua', R = ringkas(st, b, kini), habis = b < bulanDari(kini);
+  const kiri = [punya && ['bagi', 'amplop', `Bagi uang ${namaBulan(b)}`, 'Atur jatah tiap amplop'], punya && ['bagikan', 'orang', 'Bagikan catatan', N.minta.length ? `${N.minta.length} permintaan baru` : N.orang.length ? `${N.orang.length} orang punya akses` : 'Orang lain minta izin dulu'], punya && habis && !R.tutup && R.jatah > 0 && ['tutup', 'simpan', `Tutup ${namaBulan(b)}`, 'Bawa sisanya ke bulan berikutnya']].filter(Boolean);
   const kanan = [['akun', 'akun', N.sesi ? N.sesi.nama : 'Masuk dengan Google', N.sesi ? (buku ? STATUS[N.status] : N.galat ? 'Belum tersimpan online' : 'Menyiapkan catatan online') : 'Supaya catatanmu aman dan bisa dibuka di HP lain'], ['warna', 'warna', 'Tampilan', `Warna ${PALET[set.warna].n}`], ['kunci', 'gembok', 'Kunci aplikasi', set.kunci ? 'Menyala, memakai PIN' : 'Mati'], ['cadangan', 'unduh', 'Excel dan cadangan', 'Unduh atau pulihkan catatan']];
   const daftar = l => <Kartu>{l.map(([h, i, t, k], n) => <View key={h}>{n > 0 && <Garis />}<Menu ikon={i} t={t} k={k} on={() => buka(h, h === 'tutup' ? { b } : undefined)} /></View>)}</Kartu>;
   return <Gulir><Judul>Lainnya</Judul><Dua><Muncul>{daftar(kiri)}</Muncul><Muncul i={1}>{daftar(kanan)}</Muncul></Dua></Gulir>;

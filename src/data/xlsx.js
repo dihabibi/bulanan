@@ -1,6 +1,6 @@
 // Membuat berkas Excel (.xlsx) sendiri: isinya hanya beberapa berkas XML di dalam zip.
 import { strToU8, zipSync } from 'fflate';
-import { HARI, MASUK, namaBulan, ringkas, semuaEnv, terbaru, bulanAda } from './uang.js';
+import { HARI, MASUK, namaBulan, ringkas, semuaEnv, semuaTx, terbaru, bulanAda } from './uang.js';
 const esc = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const kol = i => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26));
 const seri = d => Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5);
@@ -16,9 +16,9 @@ export function buatXlsx(sheets) {
   put('xl/styles.xml', `${H}<styleSheet xmlns="${N}spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF304B8E"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>`);
   sheets.forEach((s, i) => put(`xl/worksheets/sheet${i + 1}.xml`, lembar(s.rows, s.w))); return zipSync(f, { level: 6 });
 }
-const CARA = { tulis: 'Ditulis', suara: 'Suara', foto: 'Foto nota', tagihan: 'Tagihan rutin', gaji: 'Uang masuk', tutup: 'Tutup bulan' };
+const CARA = { tulis: 'Ditulis', suara: 'Suara', foto: 'Foto nota', tagihan: 'Ceklis bulanan', gaji: 'Uang masuk', tutup: 'Tutup bulan' };
 export function excel(st, kini) {
-  const envs = semuaEnv(st), nama = e => (e === MASUK ? 'Uang masuk' : (st.env[e] || { n: 'Amplop lama' }).n), l = Object.values(st.tx).sort(terbaru).reverse();
+  const envs = semuaEnv(st), nama = e => (e === MASUK ? 'Uang masuk' : (st.env[e] || { n: 'Amplop lama' }).n), l = semuaTx(st).sort(terbaru).reverse();
   return buatXlsx([
     { n: 'Catatan', w: [12, 10, 32, 16, 15, 15, 15, 18], rows: [['Tanggal', 'Hari', 'Catatan', 'Amplop', 'Uang keluar', 'Uang masuk', 'Cara', 'Dicatat oleh'], ...l.map(t => [{ d: t.d }, HARI[new Date(t.d + 'T12:00').getDay()], t.n, nama(t.e), t.e === MASUK ? null : t.j, t.e === MASUK ? t.j : null, CARA[t.c] || '', t.oleh || ''])] },
     { n: 'Per bulan', w: [18, 16, 15, 15, 15], rows: [['Bulan', 'Amplop', 'Jatah', 'Terpakai', 'Sisa'], ...bulanAda(st).flatMap(b => ringkas(st, b, kini).envs.filter(e => envs.some(x => x.id === e.id)).map(e => [namaBulan(b, true), e.n, e.jatah, e.pakai, e.sisa]))] },

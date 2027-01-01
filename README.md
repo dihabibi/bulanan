@@ -10,7 +10,8 @@ Buka di **https://dihabibi.github.io/bulanan/**
 - **Catat dengan suara.** Bicara seperti biasa, hasilnya bisa dicek dulu sebelum disimpan.
 - **Foto nota.** Barang dan harganya dibaca di HP itu sendiri. Fotonya tidak dikirim ke mana-mana dan tidak disimpan.
 - **Bulan baru memakai kategori bulan sebelumnya.** Sisa bulan lalu ikut, tetap di kategorinya masing-masing.
-- **Tagihan rutin**, **rekap** dibandingkan bulan lalu, **unduh Excel**, **cadangan**, **kunci PIN**, dan empat pilihan warna.
+- **Ceklis bulanan.** Yang harus dibayar, ditransfer, atau disisihkan tiap bulan. Catatan lama bisa ditempel, kelompok dan jumlahnya dikenali sendiri. Bulan depan centangnya kosong lagi. Kalau mau, mencentang sekaligus mencatat pengeluarannya.
+- **Rekap** dibandingkan bulan lalu, **unduh Excel**, **cadangan**, **kunci PIN**, dan empat pilihan warna.
 - **Bagikan dengan izin.** Orang lain membuka link lalu minta akses. Sebelum diizinkan, ia tidak melihat apa pun selain nama pemilik. Pemilik mendapat email, lalu memilih amplop mana yang terlihat dan apakah orang itu boleh ikut mencatat.
 - **Jalan tanpa internet.** Catatan dikirim begitu tersambung lagi.
 
@@ -32,7 +33,8 @@ Penyimpanan online perlu disiapkan sekali. Langkahnya ada di [docs/panduan.md](d
 
 | Tempat | Isinya |
 | --- | --- |
-| `src/data/uang.js` | Semua hitungan: sisa amplop, bulan baru, tutup bulan, tagihan |
+| `src/data/uang.js` | Semua hitungan: sisa amplop, bulan baru, tutup bulan |
+| `src/data/ceklis.js` | Ceklis bulanan dan pembaca catatan yang ditempel |
 | `src/data/catat.js` | Mengubah tulisan atau suara jadi catatan, dan menebak amplopnya |
 | `src/data/nota.js` | Mengubah teks nota jadi daftar barang |
 | `src/alat/` | Kamera, pembaca nota, suara, unduh berkas |

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
-import { angka, bulanDari, geser, MASUK, namaBulan, namaHari, semuaEnv, taruh, terbaru, txDi } from '../data/uang.js';
+import { angka, bulanDari, geser, MASUK, namaBulan, namaHari, semuaEnv, semuaTx, taruh, terbaru, txDi } from '../data/uang.js';
 import { ambil, ubah, useStore } from '../store';
 import { useC } from '../theme';
 import { BarisTx } from '../ui/baris';
@@ -9,7 +9,7 @@ import { Gulir, Ikon, IkonBtn, Isian, IsianUang, Judul, Kartu, PilihAmplop, Pil,
 export default function Riwayat() {
   const { st } = useStore(), C = useC(), L = useLayar(), { b, kini, buka } = useApl(), [q, setQ] = useState(''), [s, setS] = useState('semua'), envs = semuaEnv(st), adaMasuk = Object.values(st.tx).some(t => t.e === MASUK), cari = q.trim().toLowerCase();
   // Mencari: di semua bulan. Tidak mencari: bulan yang dipilih saja.
-  const hari = useMemo(() => { const m = new Map(); for (const t of (cari ? Object.values(st.tx) : txDi(st, b)).filter(t => (s === 'semua' || t.e === s) && (!cari || t.n.toLowerCase().includes(cari) || String(t.j).includes(cari.replace(/\D/g, '') || 'x'))).sort(terbaru).slice(0, 400)) m.set(t.d, [...(m.get(t.d) || []), t]); return [...m]; }, [st, b, s, cari]);
+  const hari = useMemo(() => { const m = new Map(); for (const t of (cari ? semuaTx(st) : txDi(st, b)).filter(t => (s === 'semua' || t.e === s) && (!cari || t.n.toLowerCase().includes(cari) || String(t.j).includes(cari.replace(/\D/g, '') || 'x'))).sort(terbaru).slice(0, 400)) m.set(t.d, [...(m.get(t.d) || []), t]); return [...m]; }, [st, b, s, cari]);
   return (
     <Gulir maks={760}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><Judul>Riwayat</Judul><Press onPress={() => buka('pilihbulan')} accessibilityLabel={`${namaBulan(b, true)}, ganti bulan`} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}><T w={6}>{namaBulan(b, true)}</T><Ikon n="bawah" s={18} /></Press></View>

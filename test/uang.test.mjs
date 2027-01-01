@@ -32,10 +32,6 @@ test('pindah jatah, termasuk di bulan yang belum dimulai', () => {
   st = U.pindahJatah(isi(), '2027-02', 'pokok', 'pribadi', 100000); assert.ok(U.sudahMulai(st, '2027-02')); assert.equal(U.jatahDi(st, '2027-02', 'anak'), 1600000); assert.equal(st.bulan['2027-01'], undefined); assert.equal(st.tx['gaji:2027-02'], undefined);
   st = U.tutupBulan(isi(), '2027-01'); assert.equal(U.jatahDi(st, '2027-02', 'pokok'), 4200000 + 2952000); assert.equal(U.jatahDi(st, '2027-02', 'anak'), 1600000 + 1464000); // tutup bulan sebelum bulan depan dimulai
 });
-test('tagihan rutin', () => {
-  let st = U.taruh(isi(), 'tagihan', { id: 'a', n: 'Arisan', j: 100000, e: 'pribadi', t: 31, dari: '2027-01' }); assert.equal(U.daftarTagihan(st, '2027-02')[0].d, '2027-02-28'); assert.equal(U.daftarTagihan(st, '2026-12').length, 0);
-  st = U.bayar(st, U.daftarTagihan(st, '2027-01')[0], '2027-01', KINI); assert.ok(U.daftarTagihan(st, '2027-01')[0].lunas); assert.ok(!U.daftarTagihan(st, '2027-02')[0].lunas); assert.equal(U.ringkas(st, '2027-01', KINI).hariIni, 172000); st = U.bayar(st, U.daftarTagihan(st, '2027-01')[0], '2027-01', KINI); assert.ok(!U.daftarTagihan(st, '2027-01')[0].lunas);
-});
 test('membaca tulisan', () => {
   assert.deepEqual(b('susu 45rb, bensin 30rb, telur 1 kg 29rb'), [['Susu', 45000, 'anak'], ['Bensin', 30000, 'pribadi'], ['Telur 1 kg', 29000, 'pokok']]);
   assert.deepEqual(b('kopi 18'), [['Kopi', 18000, 'pribadi']]); assert.deepEqual(b('popok 1,5jt'), [['Popok', 1500000, 'anak']]); assert.deepEqual(b('beras Rp74.000,00'), [['Beras', 74000, 'pokok']]); assert.deepEqual(b('susu 6 kotak 45.000 dan bensin 30 ribu'), [['Susu 6 kotak', 45000, 'anak'], ['Bensin', 30000, 'pribadi']]);
