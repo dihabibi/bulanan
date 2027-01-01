@@ -1,7 +1,7 @@
 // Hitungan uang. Semuanya fungsi biasa tanpa layar, supaya mudah dites (test/uang.test.mjs).
 //
 // Isi catatan (`st`) berupa lima kumpulan baris, bentuknya sama persis dengan yang disimpan online:
-//   env     { id, n, w, o, arsip? }            amplop. w: nama warna, o: urutan. Yang id-nya 'pribadi' juga menampung sisa bulan lalu
+//   env     { id, n, w, o, arsip? }            amplop. w: nama warna, o: urutan
 //   jatah   { id: '2027-01:pokok', b, e, j, x } jatah satu amplop di satu bulan. x: sisa yang dibawa dari bulan sebelumnya
 //   tx      { id, d: '2027-01-12', n, j, e, c, at, oleh? }  uang keluar, atau uang masuk kalau e = '_masuk'. c: cara mencatat
 //   tagihan { id, n, j, e, t, dari }            tagihan rutin, t: tanggal jatuh tempo
@@ -35,8 +35,6 @@ export const buang = (st, kind, ...ids) => { const o = { ...st[kind] }; ids.forE
 
 /* ---------- Bulan ---------- */
 export const semuaEnv = st => Object.values(st.env).filter(e => !e.arsip).sort((a, b) => (a.o - b.o) || (a.id < b.id ? -1 : 1));
-// Amplop yang menampung sisa amplop lain di akhir bulan. null kalau amplopnya sudah dihapus.
-export const penampung = st => (st.env.pribadi && !st.env.pribadi.arsip ? st.env.pribadi : null);
 export const jatahId = (b, e) => b + ':' + e;
 export const sudahMulai = (st, b) => Object.values(st.jatah).some(j => j.b === b);
 export const bulanAda = st => [...new Set([...Object.values(st.jatah).map(j => j.b), ...Object.values(st.tx).map(t => bulanDari(t.d))])].sort();
@@ -78,15 +76,35 @@ export function usulBulan(st, b) {
   const s = bulanJatahSebelum(st, b), envs = semuaEnv(st), r = s && ringkas(st, s, geser(b + '-01', -1)), gaji = s && st.tx['gaji:' + s];
   return { dari: s, masuk: gaji ? gaji.j : r ? r.masuk : 0, jatah: Object.fromEntries(envs.map(e => [e.id, (s && st.jatah[jatahId(s, e.id)] || { j: 0 }).j])), sisa: r && !st.bulan[s] && s === bulanLain(b, -1) ? Object.fromEntries(r.envs.filter(e => e.sisa > 0).map(e => [e.id, e.sisa])) : {} };
 }
-// Sisa bulan lalu jadi tambahan di amplop mana. ke: { envId: 'simpan' | 'bawa' }. Yang disimpan masuk penampung, yang dibawa tetap di amplopnya.
-// Sisa penampung sendiri selalu ikut ke bulan berikutnya, jadi terus terkumpul.
-export function bawaan(st, sisa, ke = {}) {
-  const P = penampung(st), o = {}; for (const [id, j] of Object.entries(sisa)) { if (!(j > 0)) continue; const k = P && ke[id] !== 'bawa' ? P.id : id; o[k] = (o[k] || 0) + j; } return o;
+const sisaDi = (st, b) => { const per = {}; for (const t of txDi(st, b)) per[t.e] = (per[t.e] || 0) + t.j; return Object.fromEntries(semuaEnv(st).map(e => [e.id, Math.max(0, jatahDi(st, b, e.id) - (per[e.id] || 0))])); };
+const tambahX = (st, b, e, x) => { const id = jatahId(b, e); return taruh(st, 'jatah', { ...(st.jatah[id] || { id, b, e, j: 0 }), x }); };
+// Menutup bulan: sisa tiap amplop jadi tambahan di amplop yang sama bulan berikutnya.
+export function tutupBulan(st, b, at = Date.now()) {
+  const depan = bulanLain(b, 1), l = Object.entries(sisaDi(st, b)).filter(([, j]) => j > 0); let n = l.length ? pastiMulai(st, depan) : st; for (const [e, x] of l) n = tambahX(n, depan, e, x);
+  return taruh(n, 'bulan', { id: b, ke: Object.fromEntries(l.map(([e]) => [e, 'bawa'])), at });
 }
-export function tutupBulan(st, b, ke = {}, at = Date.now()) {
-  const depan = bulanLain(b, 1), sisa = Object.fromEntries(ringkas(st, b, depan + '-01').envs.filter(e => e.sisa > 0).map(e => [e.id, e.sisa])), X = bawaan(st, sisa, ke); let n = st;
-  if (Object.keys(X).length) { n = pastiMulai(n, depan); n = taruh(n, 'jatah', ...Object.entries(X).map(([e, x]) => { const id = jatahId(depan, e); return { ...(n.jatah[id] || { id, b: depan, e, j: 0 }), x }; })); }
-  return taruh(n, 'bulan', { id: b, ke: { ...Object.fromEntries(Object.keys(sisa).map(e => [e, ke[e] === 'bawa' ? 'bawa' : 'simpan'])), ...Object.fromEntries(Object.keys(X).map(e => [e, 'bawa'])) }, at });
+// Bulan yang sudah ditutup lalu catatannya dibetulkan: selisih sisanya ikut ke bulan berikutnya. a: sebelum diubah, s: sesudahnya.
+export function teruskan(a, s) {
+  if (a === s || (a.tx === s.tx && a.jatah === s.jatah)) return s;
+  for (const b of Object.keys(s.bulan).sort()) {
+    const depan = bulanLain(b, 1); if (!a.bulan[b] || !sudahMulai(s, depan)) continue; const A = sisaDi(a, b), B = sisaDi(s, b);
+    for (const e of Object.keys(B)) {
+      const d = B[e] - (A[e] || 0), id = jatahId(depan, e), x = (s.jatah[id] || {}).x || 0, x0 = (a.jatah[id] || {}).x || 0;
+      if (!d || x !== x0 || (!x && A[e] > 0)) continue; // x berubah bersamaan, atau memang sudah dikosongkan pengguna: jangan disentuh
+      s = tambahX(s, depan, e, Math.max(0, x + d));
+    }
+  }
+  return s;
+}
+// Dulu sisa semua amplop dikumpulkan ke Simpanan pribadi. Sekarang dikembalikan ke amplopnya masing-masing, jumlah uangnya tetap.
+export function kembalikanSisa(st) {
+  let n = st;
+  for (const t of Object.values(st.bulan)) {
+    const l = Object.keys(t.ke || {}).filter(e => t.ke[e] === 'simpan' && e !== 'pribadi'); if (!l.length) continue; const depan = bulanLain(t.id, 1), S = sisaDi(n, t.id); let x = (n.jatah[jatahId(depan, 'pribadi')] || {}).x || 0;
+    for (const e of l) { const j = Math.min(x, S[e] || 0); if (!j) continue; x -= j; n = tambahX(n, depan, e, ((n.jatah[jatahId(depan, e)] || {}).x || 0) + j); n = tambahX(n, depan, 'pribadi', x); }
+    n = taruh(n, 'bulan', { ...t, ke: Object.fromEntries(Object.keys(t.ke).map(e => [e, 'bawa'])) });
+  }
+  return n;
 }
 export function bukaBulan(st, b) { // membatalkan tutupBulan
   const t = st.bulan[b]; if (!t) return st; const depan = bulanLain(b, 1); let n = st;
@@ -99,9 +117,12 @@ export function mulaiBulan(st, b, { masuk, jatah, at = Date.now() }) {
 }
 // Jatah bulan ini harus sudah berupa baris sendiri sebelum diubah satu-satu.
 export const pastiMulai = (st, b) => { if (sudahMulai(st, b)) return st; const u = usulBulan(st, b); return mulaiBulan(st, b, { masuk: 0, jatah: u.jatah }); };
+// Membetulkan isi satu amplop: j = jatah bulan itu, x = tambahan dari sisa bulan sebelumnya
+export function ubahIsi(st, b, e, j, x = 0) { const s = pastiMulai(st, b), id = jatahId(b, e); return taruh(s, 'jatah', { ...(s.jatah[id] || { id, b, e }), j: Math.max(0, j), x: Math.max(0, x) }); }
 export function pindahJatah(st, b, dari, ke, j) {
   const s = pastiMulai(st, b), a = s.jatah[jatahId(b, dari)] || { id: jatahId(b, dari), b, e: dari, j: 0, x: 0 }, z = s.jatah[jatahId(b, ke)] || { id: jatahId(b, ke), b, e: ke, j: 0, x: 0 };
-  return taruh(s, 'jatah', { ...a, j: a.j - j }, { ...z, j: z.j + j }); // jatah boleh minus kalau yang dipindah termasuk sisa bawaan
+  const x = Math.min(j, a.x || 0), i = j - x; // sisa bulan lalu diambil dulu, baru jatahnya
+  return taruh(s, 'jatah', { ...a, j: a.j - i, x: (a.x || 0) - x }, { ...z, j: z.j + i, x: (z.x || 0) + x });
 }
 // Pembagian awal sebelum pengguna mengatur sendiri. Dibulatkan ke 50 ribu, selisihnya masuk amplop pertama.
 export function bagiOtomatis(st, masuk) {

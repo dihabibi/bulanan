@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { FONTS, PALET, ThemeCtx, useC } from './src/theme';
 import { ambil, atur, DRAF, Gerbang, muat, PESAN, ubah, useStore, useSumber } from './src/store';
 import { AJAKAN, buangParam, IZIN, kosongkan, net, useNet } from './src/cloud/online';
-import { bacaCadangan, bukaBulan, bulanDari, KIND, namaBulan, penampung, rp, tgl, usulBulan } from './src/data/uang.js';
+import { bacaCadangan, bukaBulan, bulanDari, kembalikanSisa, KIND, namaBulan, rp, tgl, usulBulan } from './src/data/uang.js';
 import { excel } from './src/data/xlsx.js';
 import { bukaBerkas, pengingat, simpanBerkas } from './src/alat/berkas';
 import { closeLayers, layerCount, openLayer } from './src/ui/back';
@@ -17,7 +17,7 @@ import Beranda, { PilihBulan } from './src/screens/Beranda';
 import Riwayat, { UbahTx } from './src/screens/Riwayat';
 import Rekap from './src/screens/Rekap';
 import Lainnya, { Akun, Cadangan, Warna } from './src/screens/Lainnya';
-import SatuAmplop, { Pindah, UbahAmplop } from './src/screens/SatuAmplop';
+import SatuAmplop, { Isi, Pindah, UbahAmplop } from './src/screens/SatuAmplop';
 import Bagi, { BulanBaru, Tutup } from './src/screens/Bagi';
 import Tagihan, { UbahTagihan } from './src/screens/Tagihan';
 import Bagikan, { UbahOrang } from './src/screens/Bagikan';
@@ -29,7 +29,7 @@ import { Ajakan, Gabung, Masuk } from './src/screens/Awal';
 // Halaman penuh, dan lembar bawah (punya judul)
 const HALAMAN = { bagi: Bagi, bulanbaru: BulanBaru, tutup: Tutup, amplop: SatuAmplop, ubahamplop: UbahAmplop, tagihan: Tagihan, bagikan: Bagikan, foto: Foto, hasilnota: HasilNota, suara: Suara, akun: Akun, warna: Warna, cadangan: Cadangan, kunci: Kunci };
 for (const k in HALAMAN) HALAMAN[k] = memo(HALAMAN[k]); // hanya digambar ulang kalau isinya memang berubah
-const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], pindah: [Pindah, 'Pindahkan jatah'], ubahtagihan: [UbahTagihan, 'Tagihan rutin'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
+const LEMBAR = { ubahtx: [UbahTx, 'Ubah catatan'], isi: [Isi, 'Ubah isi amplop'], pindah: [Pindah, 'Pindahkan jatah'], ubahtagihan: [UbahTagihan, 'Tagihan rutin'], ubahorang: [UbahOrang, 'Ubah izin'], pilihbulan: [PilihBulan, 'Pilih bulan'], gabung: [Gabung, 'Catatan di perangkat ini'] };
 for (const k in LEMBAR) LEMBAR[k][0] = memo(LEMBAR[k][0]);
 const TAB = [['beranda', 'amplop', 'Beranda', Beranda], ['riwayat', 'riwayat', 'Riwayat', Riwayat], ['rekap', 'rekap', 'Rekap', Rekap], ['lainnya', 'lainnya', 'Lainnya', Lainnya]].map(t => [...t.slice(0, 3), memo(t[3])]);
 function PesanSingkat({ bawah }) { return <Pesan m={useSumber(PESAN)} bawah={bawah} />; }
@@ -71,7 +71,7 @@ function Utama({ uk, alas }) {
     if (!list.length) return; const { b, tab, peran, aku } = Z.current; const l = peran === 'catat' ? list.map(t => ({ ...t, oleh: aku.split(' ').slice(0, 2).join(' ') })) : list, dulu = ubah(s => ({ ...s, tx: { ...s.tx, ...Object.fromEntries(l.map(t => [t.id, t])) } })), bl = [...new Set(l.map(t => bulanDari(t.d)))]; if (bl.length === 1 && bl[0] !== b) setB(bl[0]); if (tab !== 'beranda') setTab('beranda');
     setBaru({ k: ++k.current + ':', list: l, dulu, jeda }); pesan({ t: l.length > 1 ? `${l.length} catatan tersimpan, ${rp(l.reduce((a, t) => a + t.j, 0))}` : `${l[0].n} ${rp(l[0].j)} tersimpan`, aksi: { t: 'Batalkan', f: () => ubah(s => { const tx = { ...s.tx }; l.forEach(t => delete tx[t.id]); return { ...s, tx }; }) } });
   };
-  const bulanBaru = () => { const { st } = ambil(), { kb } = Z.current, u = usulBulan(st, kb), P = penampung(st), sisa = Object.keys(u.sisa); setB(kb); if (!u.dari) buka('bagi'); else if (sisa.some(e => !P || e !== P.id)) buka('tutup', { b: u.dari }); else buka('bulanbaru', sisa.length ? { ke: {} } : undefined); }, coba = f => async () => { try { await f(); } catch (e) { pesan({ t: 'Berkasnya belum bisa dibuat. Coba lagi.' }); } };
+  const bulanBaru = () => { const { st } = ambil(), { kb } = Z.current, u = usulBulan(st, kb); setB(kb); buka(u.dari ? 'bulanbaru' : 'bagi'); }, coba = f => async () => { try { await f(); } catch (e) { pesan({ t: 'Berkasnya belum bisa dibuat. Coba lagi.' }); } };
   return {
     setB, tab: x => { setTab(x); PESAN.atur(null); }, buka, ganti, tutup, kosongDua, pesan, setDraf: DRAF.atur, catat, bulanBaru, bisaUbah: (t, { peran, aku } = Z.current) => (peran === 'semua' ? t.c !== 'tutup' && !!ambil().st.tx[t.id] : peran === 'catat' && !!t.oleh && t.oleh === aku.split(' ').slice(0, 2).join(' ')),
     bukaLagi: x => { const dulu = ubah(s => bukaBulan(s, x)); pesan({ t: `${namaBulan(x)} dibuka lagi`, aksi: { t: 'Batalkan', f: () => ubah(() => dulu) } }); },
@@ -88,6 +88,8 @@ function Utama({ uk, alas }) {
   useEffect(() => { net.mulai(m => A.current.pesan(m)); }, []);
   useEffect(() => { let t0 = 0; const cek = () => setKini(q => { const n = tgl(); if (n !== q) setB(x => (x === bulanDari(q) ? bulanDari(n) : x)); return n; }), j = setInterval(cek, 30000), s = AppState.addEventListener('change', a => { if (a !== 'active') { t0 = t0 || Date.now(); return; } if (t0 && Date.now() - t0 > 60000 && ambil().set.kunci) setKunci(true); t0 = 0; cek(); }); return () => { clearInterval(j); s.remove(); }; }, []);
   useEffect(() => { if (S.rusak) pesan({ t: 'Penyimpanan di perangkat ini penuh. Perubahan terakhir belum tersimpan.' }); }, [S.rusak]);
+  // Catatan lama yang sisa bulannya terlanjur dikumpulkan ke Simpanan pribadi. Ditunggu sampai sinkron, supaya yang dibetulkan isi terbaru.
+  useEffect(() => { if (peran !== 'semua' || (buku && N.status !== 'sinkron')) return; const n = kembalikanSisa(ambil().st); if (n === ambil().st) return; ubah(() => n); pesan({ t: 'Sisa bulan lalu sudah dikembalikan ke kategorinya masing-masing' }); }, [st.bulan, buku, peran, N.status]);
   useEffect(() => { if (N.tanya) buka('gabung', { n: N.tanya.n }); }, [N.tanya]);
   // Pulang dari Google: kembali ke halaman tempat tombol login tadi ditekan
   useEffect(() => { if (!N.pulang || ajak) return; const ke = N.pulang; net.sudahPulang(); if (ke === 'bagikan') buka('bagikan'); else if (ke === 'akun') setTab('lainnya'); }, [N.pulang]);

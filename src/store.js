@@ -5,7 +5,7 @@
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { awal, kosong, rapi } from './data/uang.js';
+import { awal, kosong, rapi, teruskan } from './data/uang.js';
 
 const K = 'bulanan:', slot = b => K + 'isi:' + (b ? b.id : 'sini'), SET = { warna: 'laut', gelap: false, gerak: 'normal', kunci: null, masuk: false };
 let S = { siap: false, st: awal(), buku: null, set: SET, rusak: false }, timer; const dengar = new Set(), lokal = new Set();
@@ -34,7 +34,7 @@ export async function muat() {
   pasang({ siap: true, set: { ...SET, ...(set || {}) }, buku: buku || null, st: st ? rapi(st) : awal() });
 }
 // Perubahan dari pengguna: ikut masuk antrean kirim. Hasilnya catatan sebelum diubah, untuk tombol Batalkan.
-export function ubah(fn) { const a = S.st, b = fn(a); if (b === a) return a; pasang({ st: b }); nanti(); lokal.forEach(f => f(a, b)); return a; }
+export function ubah(fn) { const a = S.st, c = fn(a), b = S.buku && S.buku.peran !== 'owner' ? c : teruskan(a, c); if (b === a) return a; pasang({ st: b }); nanti(); lokal.forEach(f => f(a, b)); return a; }
 export function dariServer(fn) { const b = fn(S.st); if (b !== S.st) { pasang({ st: b }); nanti(); } }
 export const padaUbah = f => (lokal.add(f), () => lokal.delete(f));
 export function atur(o) { pasang({ set: { ...S.set, ...o } }); tulis(K + 'set', S.set); }

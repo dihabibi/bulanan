@@ -20,12 +20,9 @@ test('bulan baru memakai kategori dan jatah bulan sebelumnya', () => {
   let st = isi(); const F = '2027-02', kini = '2027-02-01';
   assert.ok(!U.sudahMulai(st, F)); assert.equal(U.jatahDi(st, F, 'pokok'), 4200000); // dipinjam dulu
   const u = U.usulBulan(st, F); assert.equal(u.dari, '2027-01'); assert.equal(u.masuk, 8500000); assert.deepEqual(u.jatah, { pokok: 4200000, anak: 1600000, pribadi: 2700000 }); assert.deepEqual(u.sisa, { pokok: 2952000, anak: 1464000, pribadi: 1676000 });
-  const mulai = U.mulaiBulan(st, F, { masuk: u.masuk, jatah: u.jatah }), ke = { pokok: 'simpan', anak: 'bawa' }; assert.deepEqual(U.bawaan(st, u.sisa, ke), { pribadi: 2952000 + 1676000, anak: 1464000 }); // sisa pokok jadi simpanan, sisa simpanan sendiri ikut terkumpul
-  st = U.tutupBulan(mulai, '2027-01', ke); assert.deepEqual(U.bukaBulan(st, '2027-01'), mulai);
-  const r = U.ringkas(st, F, kini), e = Object.fromEntries(r.envs.map(x => [x.id, x])); assert.equal(e.anak.jatah, 1600000 + 1464000); assert.equal(e.pokok.jatah, 4200000); assert.equal(e.pribadi.jatah, 2700000 + 4628000); assert.equal(r.masuk, 8500000); assert.equal(r.hariIni, 0);
-  assert.equal(U.ringkas(U.tutupBulan(mulai, '2027-01', {}), F, kini).sisa, 8500000 + 6092000); // tidak ada uang yang hilang
+  const mulai = U.mulaiBulan(st, F, { masuk: u.masuk, jatah: u.jatah }); st = U.tutupBulan(mulai, '2027-01'); assert.deepEqual(U.bukaBulan(st, '2027-01'), mulai); // sisa tiap amplop tetap di amplopnya
+  const r = U.ringkas(st, F, kini), e = Object.fromEntries(r.envs.map(x => [x.id, x])); assert.equal(e.pokok.jatah, 4200000 + 2952000); assert.equal(e.anak.jatah, 1600000 + 1464000); assert.equal(e.pribadi.jatah, 2700000 + 1676000); assert.equal(r.masuk, 8500000); assert.equal(r.hariIni, 0); assert.equal(r.sisa, 8500000 + 6092000);
   assert.equal(U.usulBulan(st, '2027-03').jatah.anak, 1600000); // sisa bawaan tidak ikut jadi jatah tetap
-  const tanpa = U.taruh(mulai, 'env', { ...st.env.pribadi, arsip: true }); assert.deepEqual(U.bawaan(tanpa, { pokok: 5, anak: 6 }, {}), { pokok: 5, anak: 6 }); // amplop simpanannya dihapus: semua tetap di tempatnya
   assert.equal(U.mulaiBulan(st, F, { masuk: 0, jatah: u.jatah }).tx['gaji:2027-02'], undefined);
   const lagi = U.mulaiBulan(st, F, { masuk: 9e6, jatah: { ...u.jatah, anak: 1700000 } }); assert.equal(U.jatahDi(lagi, F, 'anak'), 1700000 + 1464000); // mengubah jatah tidak menghilangkan sisa bawaan
   assert.equal(U.usulBulan(U.awal(), F).dari, null); // pertama kali
@@ -33,7 +30,7 @@ test('bulan baru memakai kategori dan jatah bulan sebelumnya', () => {
 test('pindah jatah, termasuk di bulan yang belum dimulai', () => {
   let st = U.pindahJatah(isi(), '2027-01', 'pokok', 'pribadi', 100000); assert.equal(U.jatahDi(st, '2027-01', 'pokok'), 4100000); assert.equal(U.jatahDi(st, '2027-01', 'pribadi'), 2800000);
   st = U.pindahJatah(isi(), '2027-02', 'pokok', 'pribadi', 100000); assert.ok(U.sudahMulai(st, '2027-02')); assert.equal(U.jatahDi(st, '2027-02', 'anak'), 1600000); assert.equal(st.bulan['2027-01'], undefined); assert.equal(st.tx['gaji:2027-02'], undefined);
-  st = U.tutupBulan(isi(), '2027-01', { pokok: 'bawa' }); assert.equal(U.jatahDi(st, '2027-02', 'pokok'), 4200000 + 2952000); assert.equal(U.jatahDi(st, '2027-02', 'anak'), 1600000); // tutup bulan sebelum bulan depan dimulai
+  st = U.tutupBulan(isi(), '2027-01'); assert.equal(U.jatahDi(st, '2027-02', 'pokok'), 4200000 + 2952000); assert.equal(U.jatahDi(st, '2027-02', 'anak'), 1600000 + 1464000); // tutup bulan sebelum bulan depan dimulai
 });
 test('tagihan rutin', () => {
   let st = U.taruh(isi(), 'tagihan', { id: 'a', n: 'Arisan', j: 100000, e: 'pribadi', t: 31, dari: '2027-01' }); assert.equal(U.daftarTagihan(st, '2027-02')[0].d, '2027-02-28'); assert.equal(U.daftarTagihan(st, '2026-12').length, 0);
@@ -79,4 +76,24 @@ test('amplop Simpanan yang lama disatukan dengan Pribadi', () => {
   const s = U.rapi(lama); assert.deepEqual(U.semuaEnv(s).map(e => e.n), ['Pokok', 'Simpanan pribadi']); assert.equal(U.jatahDi(s, '2026-12', 'pribadi'), 450000); assert.equal(Object.keys(s.tx).length, 1); assert.deepEqual(U.rapi(s), s);
   const pakai = U.rapi({ ...lama, tx: { a: tx('2026-12-31', 'Tabungan', 9000, 'simpan') } }); assert.deepEqual(U.semuaEnv(pakai).map(e => e.n), ['Pokok', 'Pribadi', 'Simpanan']); // sudah dipakai mencatat: tidak diubah
   const sendiri = U.rapi(U.taruh(U.awal(), 'env', { ...U.awal().env.pribadi, n: 'Pribadi' })); assert.equal(sendiri.env.pribadi.n, 'Pribadi'); // nama yang diganti sendiri tidak dikembalikan
+});
+test('membetulkan isi amplop: jatah dan tambahan sisa bulan lalu', () => {
+  let st = U.mulaiBulan(U.awal(), '2027-01', { masuk: 3600000, jatah: { pokok: 2600000, anak: 600000, pribadi: 400000 } }); st = U.taruh(st, 'jatah', { ...st.jatah['2027-01:pribadi'], x: 3300000 }); assert.equal(U.jatahDi(st, '2027-01', 'pribadi'), 3700000);
+  st = U.ubahIsi(st, '2027-01', 'pribadi', 400000, 0); assert.equal(U.jatahDi(st, '2027-01', 'pribadi'), 400000); assert.equal(U.jatahDi(st, '2027-01', 'pokok'), 2600000); assert.deepEqual(U.rapi(st).jatah, st.jatah);
+  assert.equal(U.jatahDi(U.ubahIsi(st, '2027-02', 'anak', 700000), '2027-02', 'pokok'), 2600000); // bulan yang belum dimulai: amplop lain tetap terisi
+});
+test('bulan yang sudah ditutup lalu dibetulkan: selisihnya ikut', () => {
+  const D = '2026-12', J = '2027-01', x = (s, e) => (s.jatah[J + ':' + e] || {}).x || 0, ubah = (a, f) => U.teruskan(a, f(a));
+  let st = U.mulaiBulan(U.awal(), D, { masuk: 3600000, jatah: { pokok: 2600000, anak: 600000, pribadi: 400000 } }); st = U.tutupBulan(U.mulaiBulan(st, J, { masuk: 3600000, jatah: { pokok: 2600000, anak: 600000, pribadi: 400000 } }), D); assert.deepEqual(['pokok', 'anak', 'pribadi'].map(e => x(st, e)), [2600000, 600000, 400000]);
+  const a = ubah(st, s => U.taruh(s, 'tx', tx('2026-12-31', 'Kontrakan', 1500000, 'pokok'))); assert.equal(x(a, 'pokok'), 1100000); assert.equal(x(a, 'anak'), 600000); // lupa dicatat kemarin
+  const id = Object.keys(a.tx).find(k => a.tx[k].n === 'Kontrakan'), b = ubah(a, s => U.buang(s, 'tx', id)); assert.equal(x(b, 'pokok'), 2600000); assert.deepEqual(U.teruskan(a, st), st); // Batalkan mengembalikan persis
+  const nol = ubah(st, s => U.ubahIsi(s, J, 'pokok', 2600000, 0)); assert.equal(x(nol, 'pokok'), 0); assert.equal(x(ubah(nol, s => U.taruh(s, 'tx', tx('2026-12-30', 'Galon', 20000, 'pokok'))), 'pokok'), 0); // sudah dikosongkan: tidak diisi lagi
+  assert.equal(x(ubah(st, s => U.taruh(s, 'tx', tx('2027-01-01', 'Galon', 20000, 'pokok'))), 'pokok'), 2600000); // catatan bulan ini tidak berpengaruh
+  const pindah = U.pindahJatah(st, J, 'pribadi', 'pokok', 500000); assert.equal(U.jatahDi(pindah, J, 'pribadi'), 300000); assert.equal(U.jatahDi(pindah, J, 'pokok'), 5700000); assert.ok(Object.values(pindah.jatah).every(j => j.j >= 0 && (j.x || 0) >= 0));
+});
+test('sisa yang terlanjur masuk Simpanan pribadi dikembalikan ke kategorinya', () => {
+  const J = '2027-01', jt = (e, j, x) => ({ id: J + ':' + e, b: J, e, j, x }); let st = U.mulaiBulan(U.awal(), '2026-12', { masuk: 3600000, jatah: { pokok: 2600000, anak: 600000, pribadi: 400000 } }); st = U.taruh(st, 'tx', tx('2026-12-31', 'Sayur', 262000, 'pokok'));
+  st = U.taruh(U.taruh(st, 'jatah', jt('pokok', 2638000, 0), jt('anak', 600000, 0), jt('pribadi', 362000, 3338000)), 'bulan', { id: '2026-12', ke: { pokok: 'simpan', anak: 'simpan', pribadi: 'bawa' }, at: 1 }); const n = U.kembalikanSisa(st), d = e => U.jatahDi(n, J, e);
+  assert.deepEqual([d('pokok'), d('anak'), d('pribadi')], [2638000 + 2338000, 1200000, 762000]); assert.equal(d('pokok') + d('anak') + d('pribadi'), 2638000 + 600000 + 3700000); assert.equal(U.kembalikanSisa(n), n); // uangnya tetap, dan cuma sekali
+  const kurang = U.kembalikanSisa(U.taruh(st, 'jatah', jt('pribadi', 400000, 100000))); assert.equal(U.jatahDi(kurang, J, 'pokok'), 2738000); assert.equal(U.jatahDi(kurang, J, 'pribadi'), 400000); // sudah diubah sendiri: tidak lebih dari yang ada
 });
