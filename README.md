@@ -9,7 +9,7 @@ Buka di **https://dihabibi.github.io/bulanan/**
 - **Catat dengan tulisan.** Ketik `susu 45rb, bensin 30rb`, langsung jadi dua catatan di amplop yang cocok.
 - **Catat dengan suara.** Bicara seperti biasa, hasilnya bisa dicek dulu sebelum disimpan.
 - **Foto nota.** Barang dan harganya dibaca di HP itu sendiri. Fotonya tidak dikirim ke mana-mana dan tidak disimpan.
-- **Bulan baru memakai kategori bulan sebelumnya.** Sisa bulan lalu jadi simpanan, atau tetap di amplopnya.
+- **Bulan baru memakai kategori bulan sebelumnya.** Sisa bulan lalu ikut, tetap di kategorinya masing-masing.
 - **Tagihan rutin**, **rekap** dibandingkan bulan lalu, **unduh Excel**, **cadangan**, **kunci PIN**, dan empat pilihan warna.
 - **Bagikan dengan izin.** Orang lain membuka link lalu minta akses. Sebelum diizinkan, ia tidak melihat apa pun selain nama pemilik. Pemilik mendapat email, lalu memilih amplop mana yang terlihat dan apakah orang itu boleh ikut mencatat.
 - **Jalan tanpa internet.** Catatan dikirim begitu tersambung lagi.
